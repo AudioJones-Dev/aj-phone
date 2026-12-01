@@ -4,6 +4,9 @@
   "source": "aj-phone/docs/ecosystem/AGENTOPS_REGISTRATION.json",
   "service_identity": {
     "service_id": "aj-phone",
+    "canonical_subdomain": "phone.ajdigital.app",
+    "service_registry_status": "proposed",
+    "exposure_classification": "local_only",
     "display_name": "PHŌNĒ (φωνή)",
     "repository": "https://github.com/AudioJones-Dev/aj-phone.git",
     "branch": "bootstrap/phone-foundation",
@@ -102,6 +105,7 @@
     ]
   },
   "evidence_references": [
+    "docs/DEPLOYMENT_COMPLETION_PLAN.md",
     "docs/VALIDATION_REPORT.md",
     "docs/STATUS.md",
     "docs/OPERATOR_TEST_CHECKLIST.md",

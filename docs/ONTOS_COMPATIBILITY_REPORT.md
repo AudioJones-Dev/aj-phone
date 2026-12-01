@@ -3,7 +3,7 @@
 **Date:** `2026-12-01`  
 **ONTOS Repository Inspected:** `C:\Users\AJDigital\Documents\GitHub\ontos` (`https://github.com/AudioJones-Dev/ontos.git`)  
 **Previous Pinned Reference:** `788975274763e44c945606475f2dde0eaaa27b14` (`v0.1.0` / Wave 3 packet)  
-**Latest Upstream Tag & HEAD Inspected:** **`v0.2.0`** (`d822865` — `Merge pull request #7 from AudioJones-Dev/feat/ratify-v0.2-decisions-and-handoffs`)
+**Latest Upstream Tag & HEAD Inspected:** **`v0.2.0`** (`d822865`) -> **`af1c3f8`** (`feat(governance): execute Phases 8-9, add scope-control docs, and add ajdigital.app service discovery standard (ADR-019)`)
 
 ---
 
@@ -29,7 +29,26 @@ Inspecting `git diff --stat 7889752..HEAD` in `ontos` confirmed **zero breaking 
 
 ---
 
-## 2. Current PHŌNĒ Compatibility Boundary
+## 2. Service Registry Identity (`ADR-019` — `phone.ajdigital.app`)
+
+Inspecting `ontos/registry/service-discovery.yaml` at `af1c3f8` confirms `aj-phone` is registered upstream as a **`proposed`**, **`local_only`** application identity:
+
+| Field | Upstream ONTOS (`af1c3f8`) | PHŌNĒ Manifest Alignment |
+|---|---|---|
+| `application_id` | `aj-phone` | `aj-phone` (`docs/ecosystem/SERVICE_MANIFEST.json`) |
+| `canonical_subdomain` | `phone.ajdigital.app` | `phone.ajdigital.app` |
+| `status` | `proposed` | `proposed` (do not promote before Phase 13) |
+| `deployment_environment` | `local` | `local` (`local-workstation`) |
+| `exposure_classification` | `local_only` | `local_only` (`127.0.0.1:7865` strictly loopback; port `7865` never exposed publicly) |
+| `web_url` / `api_endpoint` / `health_endpoint` | `null` / `null` / `null` | Loopback-only (`http://127.0.0.1:7865`) |
+| `authorization_requirements` | `local-host-only-no-public-exposure` | Bearer pairing token + loopback `Host`/`Origin` allowlist |
+| `verification_status` | `unverified` | Pending Phases 8–13 (`docs/DEPLOYMENT_COMPLETION_PLAN.md`) |
+
+No external modifications to `C:\Users\AJDigital\Documents\GitHub\ontos` were made from this repository.
+
+---
+
+## 3. Current PHŌNĒ Compatibility Boundary
 
 | Entity / Contract | Upstream ONTOS Status | PHŌNĒ Handling | Boundary Guarantee |
 |---|---|---|---|
@@ -39,7 +58,7 @@ Inspecting `git diff --stat 7889752..HEAD` in `ontos` confirmed **zero breaking 
 
 ---
 
-## 3. Coordinated Upgrade Path (Zero Independent Redefinition)
+## 4. Coordinated Upgrade Path (Zero Independent Redefinition)
 
 1. Retain pinned `v0.1.0` / `v0.2.0`-compatible adapter mapping during the `v0.1.0-alpha.1` feature freeze.
 2. After `aj-phone`'s `main` baseline is initialized and reviewed (`Decision 010`), execute ONTOS **Wave 1** adoption in an isolated PR:
