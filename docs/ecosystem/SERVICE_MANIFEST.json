@@ -1,0 +1,113 @@
+{
+  "service_id": "aj-phone",
+  "display_name": "PHŌNĒ (φωνή)",
+  "version": "0.1.0",
+  "organization": "AJ Digital LLC",
+  "classification": "local-first-speech-infrastructure",
+  "independently_deployable": true,
+  "governing_boundaries": {
+    "role": "auditory-output-and-status-delivery",
+    "is_orchestrator": false,
+    "executes_approvals": false,
+    "requires_llm_for_tts": false
+  },
+  "ontos": {
+    "application_id": "aj-phone",
+    "version": "0.1.0",
+    "domains": ["integration"],
+    "owned_entities": [],
+    "consumed_entities": ["ontos:event", "ontos:principal"],
+    "compatibility_policy": "pinned",
+    "validated_repo_commit": "788975274763e44c945606475f2dde0eaaa27b14",
+    "ontos_contract_status": "proposed",
+    "envelope_standard": "CloudEvents 1.0 (specversion=1.0)"
+  },
+  "network": {
+    "bind_host": "127.0.0.1",
+    "default_port": 7865,
+    "base_url": "http://127.0.0.1:7865",
+    "public_bind_permitted": false,
+    "health_endpoint": "GET /health",
+    "openapi_contract": "packages/event-contracts/openapi.json",
+    "speech_event_schema": "packages/event-contracts/schemas/speech-event.v1.json",
+    "device_registration_schema": "packages/event-contracts/schemas/device-registration.v1.json"
+  },
+  "authentication": {
+    "protected_endpoints": "Bearer pairing token stored locally at %APPDATA%\\aj-phone\\local-pairing.json (Windows) or ~/.config/aj-phone/local-pairing.json (POSIX)",
+    "device_credentials": "Per-device revocable scoped bearer tokens via POST /v1/devices/register and DELETE /v1/devices/{device_id}",
+    "origin_policy": "Strict allowlist for loopback desktop origins; non-loopback Host headers and untrusted Origin headers rejected with HTTP 403",
+    "privacy_defaults": {
+      "retain_transcripts": false,
+      "retain_audio_files": false,
+      "redact_secrets": true,
+      "minimal_push_payloads": true
+    }
+  },
+  "supported_events": {
+    "canonical_speech_events": [
+      "speech.speak",
+      "speech.test",
+      "speech.selected_text",
+      "agent.response.completed",
+      "agent.status.update",
+      "agent.approval.required",
+      "agent.task.completed",
+      "system.alert.critical"
+    ],
+    "ecosystem_consumers": [
+      {
+        "system": "AgentOps",
+        "integration_mode": "HTTP POST /v1/speak, MCP local server, or ONTOS CloudEvents 1.0 adapter",
+        "status": "Contract-ready (adapter unit-tested)"
+      },
+      {
+        "system": "ATLAS",
+        "integration_mode": "ONTOS CloudEvents 1.0 envelope or HTTP POST /v1/speak via Python/JS SDK",
+        "status": "Contract-ready (adapter unit-tested)"
+      },
+      {
+        "system": "KYVERNA",
+        "integration_mode": "Governing approval notifications (speech announcement only; approvals executed exclusively in KYVERNA/ARO)",
+        "status": "Contract-ready (non-execution invariant verified)"
+      },
+      {
+        "system": "ELENCHOS",
+        "integration_mode": "Audit & readiness announcement consumer; independent governance reviewer",
+        "status": "Contract-ready"
+      },
+      {
+        "system": "ONTOS",
+        "integration_mode": "Pinned v0.1.0 consumer of ontos:event and ontos:principal with restricted-classification suppression",
+        "status": "Validated against ontos@7889752"
+      }
+    ]
+  },
+  "interfaces": {
+    "http_gateway": "http://127.0.0.1:7865/v1/*",
+    "websocket_events": "ws://127.0.0.1:7865/v1/events",
+    "mcp_server": "ajphone mcp (stdio JSON-RPC 2.0, 9 tools)",
+    "cli": "ajphone {serve,speak,status,pause,resume,stop,skip,voices,devices,ingest,mcp,native-host}",
+    "sdk_typescript": "@ajdigital/phone-sdk (packages/sdk-js)",
+    "sdk_python": "ajphone (packages/sdk-python)",
+    "browser_native_host": "com.ajdigital.phone (Chromium MV3 extension + Native Messaging)"
+  },
+  "runtime_dependencies": {
+    "python": ">=3.11 (verified on 3.13.15 via uv)",
+    "speech_engine": "kokoro-onnx + onnxruntime (CPU INT8)",
+    "model_artifacts": {
+      "model_id": "kokoro-v1.0-int8",
+      "license": "Apache-2.0",
+      "storage": "%LOCALAPPDATA%\\aj-phone\\models\\kokoro-v1.0 (outside git, SHA-256 verified)",
+      "size_mb": 115.0
+    },
+    "desktop_shell": "Tauri 2 (Windows WebView2 runtime, optional thin client)",
+    "hex_coordination": "Optional local Hex 3.x loopback discovery (zero-idle polling, degrades gracefully when absent)"
+  },
+  "known_limitations": [
+    "kokoro-onnx depends transitively on phonemizer/espeakng-loader (GPL-3.0); isolated inside services/speech-runtime per ADR-003 until replaced by Apache-2.0 Misaki prior to closed-source binary redistribution.",
+    "ONTOS ontos:event v0.1.0 is currently status=proposed upstream; compatibility is pinned at 0.1.0.",
+    "Claude Code Stop hook and Chromium Native Messaging host require explicit user-approved installation into ~/.claude/settings.json and Windows Registry / browser extension loading.",
+    "Codex desktop app does not expose an automatic session-tailing hook; Codex integration works via Codex App Server JSON-RPC / CLI JSONL pipes.",
+    "Mobile companion (apps/mobile) requires Android SDK / Xcode for native device builds (not installed on current Windows workstation)."
+  ]
+}
