@@ -30,7 +30,7 @@
 | JavaScript / TypeScript SDK (`packages/sdk-js`) | **Verified** | `@ajdigital/phone-sdk` typed `PhoneClient`, encrypted-endpoint enforcement, full REST + device pairing/claim APIs (`3/3` Vitest tests). |
 | Mobile Companion Core & Expo Dev Build Config (`apps/mobile`) | **Tested** | All 3 operating modes (Standalone Kokoro/OS TTS fallback, Desktop Companion with claim dedup, Privacy-Minimal Push + DND + Media3/AVFoundation remote controls) tested (`4/4` Vitest tests); native Android APK build awaits Android SDK/JDK (`ANDROID_HOME` absent on host). |
 | Local MCP Server (`ajphone mcp`, `mcp_server.py`) | **Verified** | All 9 mandated tools (`phone_speak`..`phone_get_queue`) over JSON-RPC stdio routed strictly through `PolicyEngine` (`test_mcp_server_tools_and_policy_bounds` PASSED). |
-| Python SDK (`packages/sdk-python`) | **Deferred** | Phase 5 (`openapi.json` ready). |
-| Codex / Claude Code / Antigravity Adapters | **Deferred** | Phase 6 (`docs/research/INTEGRATIONS_FEASIBILITY.md` complete). |
-| Hex Cooperative Coordinator (`hex_coordinator.py`) | **Tested** | Reads official `%APPDATA%\hex\local-api.json` + `POST /control` `status` only while speaking (zero idle polling), transitions `Speaking -> PausedByHex -> Speaking` (`test_hex_cooperative_coordinator_*` PASSED). |
+| Python SDK (`packages/sdk-python` / `ajphone`) | **Verified** | Typed `PhoneClient`, encrypted-endpoint guard, auto local-token discovery, `2/2` Pytest tests + Ruff clean. |
+| Codex / Claude Code / Antigravity & ONTOS Adapters (`adapters.py`, `ajphone ingest`) | **Verified** | Claude `Stop` hook, Codex App Server JSON-RPC (completed turns + verbatim approvals, streaming deltas ignored), Antigravity/ATLAS ONTOS normalizer (`3/3` Pytest tests). |
+| Hex Cooperative Coordinator (`hex_coordinator.py` wired into `SpeechCoordinator`) | **Tested** | Live observer thread polls Hex `%APPDATA%\hex\local-api.json` ONLY while speaking/paused_by_hex (zero idle polling), transitions `Speaking -> PausedByHex -> Speaking`. |
 | Windows Installer & Auto-Updater | **Deferred** | Phase 8. |

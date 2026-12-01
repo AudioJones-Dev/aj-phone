@@ -136,6 +136,14 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("token", help="Print local pairing token for configuring desktop UI or SDK")
     sub.add_parser("mcp", help="Run local PHŌNĒ MCP server over stdio")
     sub.add_parser("native-host", help="Run Chromium/Edge Native Messaging host over stdio")
+    p_ingest = sub.add_parser(
+        "ingest", help="Ingest an agent hook/event JSON payload from stdin (Claude, Codex, ONTOS)"
+    )
+    p_ingest.add_argument(
+        "--adapter",
+        choices=["claude-hook", "codex-jsonl", "ontos"],
+        required=True,
+    )
     return parser
 
 
@@ -162,6 +170,32 @@ def main(argv: list[str] | None = None) -> int:
         from phone_runtime.native_messaging import run_native_host_stdio
 
         return run_native_host_stdio(cfg)
+
+    if args.command == "ingest":
+        from phone_runtime.adapters import (
+            adapt_claude_stop_hook,
+            adapt_codex_app_server_message,
+            adapt_ecosystem_event,
+        )
+
+        raw = sys.stdin.read().strip()
+        if not raw:
+            _print_result({"ingested": 0}, args.as_json)
+            return 0
+        lines = [ln for ln in raw.splitlines() if ln.strip()] if args.adapter == "codex-jsonl" else [raw]
+        results = []
+        for line in lines:
+            payload = json.loads(line)
+            if args.adapter == "claude-hook":
+                ev = adapt_claude_stop_hook(payload)
+            elif args.adapter == "codex-jsonl":
+                ev = adapt_codex_app_server_message(payload)
+            else:
+                ev = adapt_ecosystem_event(payload)
+            if ev is not None:
+                results.append(_request(cfg, "POST", "/v1/speak", json_body=ev.model_dump(mode="json")))
+        _print_result({"ingested": len(results), "results": results}, args.as_json)
+        return 0
 
     if args.command == "mcp":
         from phone_runtime.audio import SoundDeviceAudioPlayer
