@@ -226,6 +226,22 @@ importers:
         specifier: ^6.3.5
         version: 6.4.6
 
+  apps/mobile:
+    dependencies:
+      '@ajdigital/phone-design-tokens':
+        specifier: workspace:*
+        version: link:../../packages/design-tokens
+      '@ajdigital/phone-event-contracts':
+        specifier: workspace:*
+        version: link:../../packages/event-contracts
+      '@ajdigital/phone-sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk-js
+    devDependencies:
+      '@types/react':
+        specifier: ^19.1.2
+        version: 19.3.3
+
   packages/design-tokens: {}
 
   packages/event-contracts:
@@ -233,6 +249,12 @@ importers:
       zod:
         specifier: ^3.25.76
         version: 3.25.76
+
+  packages/sdk-js:
+    dependencies:
+      '@ajdigital/phone-event-contracts':
+        specifier: workspace:*
+        version: link:../event-contracts
 
 packages:
 
