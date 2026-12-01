@@ -3,9 +3,9 @@
 **Last Updated:** `2026-12-01`  
 **Branch:** `bootstrap/phone-foundation` (**Feature Freeze Active — `v0.1.0-alpha.1` Private Operational Qualification**)  
 **Allowed Classifications:** `Proposed`, `Investigating`, `Scaffolded`, `Implemented`, `Tested`, `Verified`, `Blocked`, `Deferred`  
-**Qualification Packet:** `docs/VALIDATION_REPORT.md` · `docs/OPERATOR_TEST_CHECKLIST.md` · `docs/RELEASE_BLOCKERS.md` · `docs/LICENSING_DECISION.md` · `docs/ONTOS_COMPATIBILITY_REPORT.md` · `docs/GITHUB_RELEASE_PLAN.md` · `docs/INSTALLER_VERIFICATION_REPORT.md`
+**Qualification Packet:** `docs/DEPLOYMENT_COMPLETION_PLAN.md` · `docs/VALIDATION_REPORT.md` · `docs/OPERATOR_TEST_CHECKLIST.md` · `docs/RELEASE_BLOCKERS.md` · `docs/LICENSING_DECISION.md` · `docs/ONTOS_COMPATIBILITY_REPORT.md` · `docs/GITHUB_RELEASE_PLAN.md` · `docs/INSTALLER_VERIFICATION_REPORT.md`
 
-> **INCIDENT-001 Status (2026-12-01):** Contained (port `7865` stopped). All automated remediations (silence-by-default Manual mode, admission policy, session subscriptions, Master Mute zero-backlog, Stop & Clear, bounded ONNX/queue soak `217.98 MB` RSS, standalone `custom-protocol` desktop Control Center, CLI `PATH` shim, MV3 extension bundle) are implemented and verified (`55/55` automated tests). Awaiting owner authorization to restart in Manual mode for 18-item human acceptance ([INCIDENT-001_ACCEPTANCE.md](incidents/INCIDENT-001_ACCEPTANCE.md)). Public release remains blocked (`BLK-001`..`BLK-005`).
+> **INCIDENT-001 Status (2026-12-01):** Remediated and running under controlled restart in **Manual mode** (`127.0.0.1:7865`, automatic reading OFF, broadcast OFF, zero session subscriptions, empty queue). All automated remediations are verified (`55/55` automated tests). Currently in **Phase 8 (Human Acceptance)** awaiting operator evidence for the 18-item gate ([INCIDENT-001_ACCEPTANCE.md](incidents/INCIDENT-001_ACCEPTANCE.md)). PR #1 and AgentOps incident hold (`50cb0e96-87d8-4e72-b0c4-ff803da3396b`) remain active; public release remains blocked (`BLK-001`..`BLK-005`).
 
 | Capability | Status | Evidence / Notes |
 |---|---|---|
