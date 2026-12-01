@@ -23,7 +23,7 @@ $ConfigDir = Join-Path $env:APPDATA "aj-phone"
 $ModelDir = Join-Path $env:LOCALAPPDATA "aj-phone\models"
 $ReleaseExe = Join-Path $RepoRoot "apps\desktop\src-tauri\target\release\aj-phone-desktop.exe"
 $DebugExe = Join-Path $RepoRoot "apps\desktop\src-tauri\target\debug\aj-phone-desktop.exe"
-$StartMenuLink = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\PHŌNĒ.lnk"
+$StartMenuLink = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\PHONE.lnk"
 
 function Stop-PhoneProcesses {
     Get-Process -Name "aj-phone-desktop" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
