@@ -3,6 +3,7 @@ from __future__ import annotations
 from phone_runtime.adapters import (
     adapt_claude_stop_hook,
     adapt_codex_app_server_message,
+    adapt_codex_stop_hook,
     adapt_ecosystem_event,
 )
 
@@ -22,6 +23,22 @@ def test_claude_stop_hook_adapter():
     assert ev.text == "All 18 tests are passing."
 
     assert adapt_claude_stop_hook({"session_id": "ses_abc", "last_assistant_message": "   "}) is None
+
+
+def test_codex_stop_hook_adapter():
+    ev = adapt_codex_stop_hook(
+        {
+            "session_id": "codex_ses_42",
+            "cwd": r"C:\Users\AJDigital\Documents\GitHub\aj-phone",
+            "last_assistant_message": "Build succeeded and all checks are green.",
+        }
+    )
+    assert ev is not None
+    assert ev.source_id == "codex"
+    assert ev.agent_id == "codex-agent"
+    assert ev.voice_profile_id == "engineering"
+    assert ev.playback_mode == "automatic"
+    assert adapt_codex_stop_hook({"last_assistant_message": ""}) is None
 
 
 def test_codex_app_server_adapter_completed_and_approval_and_ignores_deltas():
