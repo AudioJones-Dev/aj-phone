@@ -1,0 +1,98 @@
+/*
+ * AJ Digital Design System (AJDS 0.1.0 — Editorial Intelligence Systems)
+ * Source: AudioJones-Dev/audiojones.com/docs/design/DESIGN.md
+ *         AudioJones-Dev/aj-digital-dashboard-system/tokens/ajds.tokens.json
+ */
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Canonical AJDS primitives */
+  --aj-signal: #e8ff5a;
+  --aj-signal-ink: #080808;
+  --aj-data: #4dacff;
+  --aj-critical: #ff4545;
+  --aj-warning: #ffb340;
+  --aj-success: #3dffb0;
+  --aj-base: #080808;
+  --aj-surface-1: #0f0f0f;
+  --aj-surface-2: #161616;
+  --aj-surface-3: #1e1e1e;
+  --aj-text: #f2f2f2;
+  --aj-text-secondary: #a8a8a8;
+  --aj-text-muted: #6e6e6e;
+  --aj-border: #222222;
+  --aj-border-strong: #333333;
+  --aj-paper: #f4f1e9;
+  --aj-ink: #080808;
+  --aj-elevation-overlay: 0 16px 40px rgba(0, 0, 0, 0.55);
+
+  /* Typography */
+  --aj-font-display: "Syne", "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --aj-font-body: "DM Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --aj-font-mono: "DM Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+  --aj-ls-label: 0.14em;
+  --aj-ls-display: -0.02em;
+
+  /* Semantic PHŌNĒ bindings mapped directly to AJDS */
+  --phone-bg: var(--aj-base);
+  --phone-surface: var(--aj-surface-1);
+  --phone-surface-elevated: var(--aj-surface-2);
+  --phone-selected: var(--aj-surface-3);
+  --phone-border: var(--aj-border);
+  --phone-border-strong: var(--aj-border-strong);
+  --phone-text-primary: var(--aj-text);
+  --phone-text-secondary: var(--aj-text-secondary);
+  --phone-accent: var(--aj-signal);
+  --phone-accent-ink: var(--aj-signal-ink);
+  --phone-data: var(--aj-data);
+  --phone-success: var(--aj-success);
+  --phone-warning: var(--aj-warning);
+  --phone-error: var(--aj-critical);
+
+  /* Governed sharper radii */
+  --phone-radius-card: 8px;
+  --phone-radius-control: 4px;
+  --phone-radius-capsule: 8px;
+  --phone-radius-pill: 999px;
+
+  /* 4px base spatial scale */
+  --phone-space-1: 4px;
+  --phone-space-2: 8px;
+  --phone-space-3: 12px;
+  --phone-space-4: 16px;
+  --phone-space-6: 24px;
+  --phone-space-8: 32px;
+
+  --phone-font-display: var(--aj-font-display);
+  --phone-font-sans: var(--aj-font-body);
+  --phone-font-mono: var(--aj-font-mono);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --phone-bg: #f4f1e9;
+  --phone-surface: #f2f2f2;
+  --phone-surface-elevated: #ffffff;
+  --phone-selected: #d8d3c6;
+  --phone-border: #d8d3c6;
+  --phone-border-strong: #6e6e6e;
+  --phone-text-primary: #080808;
+  --phone-text-secondary: #525252;
+  --phone-accent: #e8ff5a;
+  --phone-accent-ink: #080808;
+  --phone-data: #080808;
+  --phone-success: #13795b;
+  --phone-warning: #9a5b00;
+  --phone-error: #c92a2a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

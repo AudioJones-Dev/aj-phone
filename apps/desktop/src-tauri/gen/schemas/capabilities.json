@@ -1,0 +1,1 @@
+{"default":{"identifier":"default","description":"Default capability for PHŌNĒ Control Center and Floating Overlay","local":true,"windows":["main","overlay"],"permissions":["core:default","global-shortcut:allow-is-registered","global-shortcut:allow-register","global-shortcut:allow-unregister"]}}
