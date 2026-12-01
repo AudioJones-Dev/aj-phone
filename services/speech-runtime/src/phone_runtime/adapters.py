@@ -122,8 +122,77 @@ def adapt_codex_app_server_message(message: dict[str, Any]) -> SpeechEvent | Non
     return None
 
 
-def adapt_ecosystem_event(payload: dict[str, Any]) -> SpeechEvent | None:
-    """Normalizes authorized Antigravity / ONTOS / AgentOps / ATLAS / ELENCHOS / ARO events."""
+def adapt_ecosystem_event(
+    payload: dict[str, Any],
+    *,
+    allow_restricted: bool = False,
+) -> SpeechEvent | None:
+    """Normalizes authorized Antigravity / ONTOS CloudEvents 1.0 / AgentOps / ATLAS / ARO events.
+
+    Validated against `AudioJones-Dev/ontos` (`788975274763e44c945606475f2dde0eaaa27b14`,
+    `ontos:event` v0.1.0, CloudEvents `specversion: "1.0"`).
+    Suppresses `classification == "restricted"` payloads unless explicitly authorized.
+    """
+    # Native ONTOS CloudEvents 1.0 envelope (`specversion`, `id`, `source`, `type`, `classification`, `data`)
+    if payload.get("specversion") == "1.0" and "type" in payload and "data" in payload:
+        classification = str(payload.get("classification") or "internal").lower()
+        if classification == "restricted" and not allow_restricted:
+            return None
+        data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
+        ce_type = str(payload.get("type") or "")
+        source_urn = str(payload.get("source") or "urn:aj:ontos:unknown")
+        # Extract service slug from urn:aj:<service>:<component>
+        parts = source_urn.split(":")
+        source_slug = parts[2] if len(parts) >= 3 else "ontos"
+        event_id = str(payload.get("id") or "")
+
+        if "approval" in ce_type:
+            ev_type: EventType = "agent.approval_required"
+            prio: Priority = "high"
+        elif "failed" in ce_type or "error" in ce_type:
+            ev_type = "agent.task_failed"
+            prio = "high"
+        elif "alert" in ce_type or "critical" in ce_type:
+            ev_type = "system.alert"
+            prio = "critical"
+        elif "completed" in ce_type or "resolved" in ce_type or "validated" in ce_type:
+            ev_type = "agent.task_completed"
+            prio = "normal"
+        else:
+            ev_type = "agent.status_update"
+            prio = "low"
+
+        text = str(
+            data.get("text")
+            or data.get("summary")
+            or data.get("message")
+            or f"{source_slug} emitted {ce_type}"
+        ).strip()
+        return SpeechEvent(
+            schema_version="1.0",
+            source_id=source_slug,
+            agent_id=str(payload.get("actorid")) if payload.get("actorid") else None,
+            session_id=str(payload.get("correlationid")) if payload.get("correlationid") else None,
+            event_type=ev_type,
+            priority=prio,
+            text=text,
+            voice_profile_id="alerts" if ev_type == "agent.approval_required" else "atlas",
+            reading_mode="verbatim" if ev_type == "agent.approval_required" else "conversational",
+            playback_mode="automatic",
+            routing=RoutingDirective(
+                delivery_policy=str(data.get("delivery_policy") or "preferred_device"),  # type: ignore[arg-type]
+                dedup_key=f"ontos:{event_id}" if event_id else None,
+            ),
+            metadata={
+                "ontos_event_id": event_id,
+                "ontos_type": ce_type,
+                "ontos_source": source_urn,
+                "ontos_classification": classification,
+                "ontos_contract_version": "0.1.0",
+                "adapter": "ontos-cloudevents-1.0",
+            },
+        )
+
     raw_kind = str(payload.get("event_type") or payload.get("kind") or "").strip()
     mapped = _ONTOS_EVENT_MAP.get(raw_kind)
     if mapped is None:

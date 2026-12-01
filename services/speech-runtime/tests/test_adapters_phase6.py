@@ -85,3 +85,45 @@ def test_antigravity_and_atlas_ecosystem_adapter():
     assert ev.routing is not None
     assert ev.routing.delivery_policy == "mobile_only"
     assert ev.routing.dedup_key == "ontos:ontos_88"
+
+
+def test_real_ontos_cloudevents_v1_envelope_and_restricted_guard():
+    # Exact shape from AudioJones-Dev/ontos fixtures/valid/event-envelope.json (v0.1.0)
+    ontos_ev = adapt_ecosystem_event(
+        {
+            "specversion": "1.0",
+            "id": "018f0000-0000-7000-8000-000000000099",
+            "source": "urn:aj:aj-digital-os:identity-resolver",
+            "type": "com.aj.identity.organization.resolved.v1",
+            "subject": "organization/018f0000-0000-7000-8000-000000000001",
+            "time": "2026-12-01T18:00:00Z",
+            "datacontenttype": "application/json",
+            "tenantid": "018f0000-0000-7000-8000-000000000010",
+            "actorid": "018f0000-0000-7000-8000-000000000020",
+            "correlationid": "018f0000-0000-7000-8000-000000000030",
+            "causationid": None,
+            "classification": "internal",
+            "data": {
+                "summary": "Organization identity resolved with 2 verified mappings.",
+            },
+        }
+    )
+    assert ontos_ev is not None
+    assert ontos_ev.source_id == "aj-digital-os"
+    assert ontos_ev.event_type == "agent.task_completed"
+    assert ontos_ev.routing is not None
+    assert ontos_ev.routing.dedup_key == "ontos:018f0000-0000-7000-8000-000000000099"
+    assert ontos_ev.metadata["ontos_contract_version"] == "0.1.0"
+
+    # Restricted classification suppressed by default
+    restricted = adapt_ecosystem_event(
+        {
+            "specversion": "1.0",
+            "id": "018f0000-0000-7000-8000-000000000100",
+            "source": "urn:aj:atlas:vault",
+            "type": "com.aj.secret.rotated.v1",
+            "classification": "restricted",
+            "data": {"summary": "Secret rotated"},
+        }
+    )
+    assert restricted is None

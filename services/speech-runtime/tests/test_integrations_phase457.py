@@ -157,3 +157,17 @@ def test_hex_cooperative_coordinator_pauses_and_resumes_with_zero_idle_polling(t
     state, effects2 = step(state, MachineEvent(ev_kind2))
     assert state.phase == "speaking"
     assert effects2[0].kind == "resume_audio"
+
+    # WP-002 invariant: manual pause is NEVER reversed by Hex ending recording
+    manual_paused = PlaybackMachineState(phase="paused", active_attempt_id=2, active_event_id="evt_2")
+    s_after_start, _ = step(manual_paused, MachineEvent("hex_recording_started"))
+    assert s_after_start.phase == "paused"
+    s_after_end, eff_end = step(s_after_start, MachineEvent("hex_recording_ended"))
+    assert s_after_end.phase == "paused"
+    assert eff_end == ()
+
+    # WP-002 invariant: Hex disconnect mid-recording recovers cleanly and releases pause
+    hex_recording = True
+    assert hex_coord.poll_transition("speaking") == "hex_recording_started"
+    disc_file.unlink()
+    assert hex_coord.poll_transition("paused_by_hex") == "hex_recording_ended"

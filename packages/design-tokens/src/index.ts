@@ -1,50 +1,96 @@
+/**
+ * Canonical AJ Digital Design System (AJDS 0.1.0 — Editorial Intelligence Systems)
+ * Provenance:
+ * - AudioJones-Dev/audiojones.com/docs/design/DESIGN.md (blob 3c1e7e09f85665b28808b4c70ce0ee33d15ebaea)
+ * - AudioJones-Dev/aj-digital-dashboard-system/tokens/ajds.tokens.json (v0.1.0)
+ *
+ * PHŌNĒ consumes AJDS tokens directly rather than inventing an independent design system.
+ */
+
+export const AJDS_PROVENANCE = {
+  version: "0.1.0",
+  designLanguage: "Editorial Intelligence Systems",
+  designBlob: "3c1e7e09f85665b28808b4c70ce0ee33d15ebaea",
+  designSource: "AudioJones-Dev/audiojones.com/docs/design/DESIGN.md",
+  sharedRepo: "AudioJones-Dev/aj-digital-dashboard-system",
+  runeRev: "73a372dd63b81b3a5f06264f066bd3d06ba4afd7",
+} as const;
+
 export interface ThemePalette {
   bg: string;
   surface: string;
   surfaceElevated: string;
+  selected: string;
   border: string;
+  borderStrong: string;
   textPrimary: string;
   textSecondary: string;
-  accent: string;
+  signal: string;
+  signalInk: string;
+  data: string;
   success: string;
   warning: string;
+  critical: string;
+  /** Back-compat aliases mapped to AJDS semantic roles */
+  accent: string;
   error: string;
 }
 
 export const DARK_PALETTE: ThemePalette = {
-  bg: "#101113",
-  surface: "#181A1E",
-  surfaceElevated: "#22252A",
-  border: "#30343B",
-  textPrimary: "#F4F5F7",
-  textSecondary: "#A1A6B0",
-  accent: "#8B9DFF",
-  success: "#36B37E",
-  warning: "#D9A441",
-  error: "#E06464",
+  bg: "#080808",
+  surface: "#0F0F0F",
+  surfaceElevated: "#161616",
+  selected: "#1E1E1E",
+  border: "#222222",
+  borderStrong: "#333333",
+  textPrimary: "#F2F2F2",
+  textSecondary: "#A8A8A8",
+  signal: "#E8FF5A",
+  signalInk: "#080808",
+  data: "#4DACFF",
+  success: "#3DFFB0",
+  warning: "#FFB340",
+  critical: "#FF4545",
+  accent: "#E8FF5A",
+  error: "#FF4545",
 };
 
 export const LIGHT_PALETTE: ThemePalette = {
-  bg: "#F6F7F9",
-  surface: "#FFFFFF",
-  surfaceElevated: "#EEF0F4",
-  border: "#D8DCE3",
-  textPrimary: "#111318",
-  textSecondary: "#525866",
-  accent: "#4A60E0",
-  success: "#1F8A5B",
-  warning: "#B27A16",
-  error: "#C93B3B",
+  bg: "#F4F1E9",
+  surface: "#F2F2F2",
+  surfaceElevated: "#FFFFFF",
+  selected: "#D8D3C6",
+  border: "#D8D3C6",
+  borderStrong: "#6E6E6E",
+  textPrimary: "#080808",
+  textSecondary: "#525252",
+  signal: "#E8FF5A",
+  signalInk: "#080808",
+  data: "#080808",
+  success: "#13795B",
+  warning: "#9A5B00",
+  critical: "#C92A2A",
+  accent: "#080808",
+  error: "#C92A2A",
 };
+
+export const TYPOGRAPHY = {
+  display: 'Syne, "DM Sans", ui-sans-serif, system-ui, sans-serif',
+  body: '"DM Sans", ui-sans-serif, system-ui, -apple-system, sans-serif',
+  mono: '"DM Mono", ui-monospace, "SFMono-Regular", Consolas, monospace',
+} as const;
 
 export const SPACING_BASE_PX = 4;
 
+/** Governed AJDS radii (sharper): controls 4px, cards 8px, pill 999px. */
 export const RADII = {
-  card: 10,
-  control: 7,
-  capsule: 14,
-  capsuleChip: 10,
-  capsuleButton: 6,
+  none: 0,
+  control: 4,
+  card: 8,
+  capsule: 8,
+  capsuleChip: 4,
+  capsuleButton: 4,
+  pill: 999,
 } as const;
 
 function srgbChannelToLinear(hexByte: number): number {
