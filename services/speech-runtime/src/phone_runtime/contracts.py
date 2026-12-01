@@ -1,0 +1,198 @@
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+SchemaVersion = Literal["1.0"]
+
+EventType = Literal[
+    "assistant.response",
+    "assistant.question",
+    "assistant.partial_response",
+    "agent.approval_required",
+    "agent.task_started",
+    "agent.task_completed",
+    "agent.task_failed",
+    "agent.status_update",
+    "system.alert",
+    "document.read",
+    "notification.read",
+    "user.selected_text",
+    "speech.test",
+]
+
+Priority = Literal["critical", "high", "normal", "low", "deferred"]
+ReadingMode = Literal["verbatim", "conversational", "notifications"]
+PlaybackMode = Literal["manual", "automatic"]
+InterruptPolicy = Literal["none", "pause_current", "stop_current", "clear_queue"]
+PlaybackStateName = Literal[
+    "idle",
+    "synthesizing",
+    "speaking",
+    "paused",
+    "paused_by_hex",
+    "muted",
+    "error",
+]
+OverlayStateName = Literal[
+    "hidden",
+    "idle",
+    "capturing",
+    "processing",
+    "speaking",
+    "paused",
+    "queued",
+    "muted",
+    "error",
+    "approval_required",
+    "model_loading",
+    "hex_recording",
+]
+
+PRIORITY_RANK: dict[Priority, int] = {
+    "deferred": 0,
+    "low": 1,
+    "normal": 2,
+    "high": 3,
+    "critical": 4,
+}
+
+
+def utc_now_iso() -> str:
+    return datetime.now(UTC).isoformat().replace("+00:00", "Z")
+
+
+class SpeechEvent(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    schema_version: SchemaVersion = "1.0"
+    event_id: str = Field(
+        default_factory=lambda: f"evt_{uuid.uuid4().hex[:12]}",
+        min_length=1,
+        max_length=128,
+    )
+    source_id: str = Field(min_length=1, max_length=64, pattern=r"^[a-z0-9._-]+$")
+    agent_id: str | None = Field(default=None, max_length=64)
+    session_id: str | None = Field(default=None, max_length=128)
+    event_type: EventType
+    priority: Priority = "normal"
+    text: str = Field(min_length=1, max_length=8000)
+    voice_profile_id: str | None = Field(default=None, max_length=64)
+    reading_mode: ReadingMode | None = None
+    playback_mode: PlaybackMode = "manual"
+    interrupt_policy: InterruptPolicy = "none"
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    expires_at: datetime | None = None
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class SynthesizeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    text: str = Field(min_length=1, max_length=8000)
+    voice: str = Field(default="af_heart", min_length=1, max_length=64)
+    speed: float = Field(default=1.0, ge=0.5, le=2.0)
+    lang: str = Field(default="en-us", min_length=2, max_length=16)
+
+
+class PlaybackSettingsPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    muted: bool | None = None
+    volume: float | None = Field(default=None, ge=0.0, le=1.0)
+    speed: float | None = Field(default=None, ge=0.5, le=2.0)
+    voice_profile_id: str | None = Field(default=None, max_length=64)
+    output_device: str | None = Field(default=None, max_length=128)
+    automatic_reading: bool | None = None
+
+
+class VoiceProfile(BaseModel):
+    id: str
+    display_name: str
+    engine: str = "kokoro-onnx"
+    voice: str
+    language: str = "en-us"
+    speed: float = 1.0
+    volume: float = 0.9
+    announce_source: bool = False
+    output_device_id: str | None = None
+
+
+class QueueItemSummary(BaseModel):
+    event_id: str
+    source_id: str
+    agent_id: str | None = None
+    event_type: EventType
+    priority: Priority
+    voice_profile_id: str
+    created_at: str
+    char_count: int
+    chunk_count: int
+    text_preview: str | None = None
+
+
+class DiagnosticsSnapshot(BaseModel):
+    last_synth_ms: float | None = None
+    last_cancel_ms: float | None = None
+    events_spoken: int = 0
+    events_dropped: int = 0
+    events_deduplicated: int = 0
+    events_failed: int = 0
+    rss_mb: float | None = None
+
+
+class StatusSnapshot(BaseModel):
+    version: str
+    playback_state: PlaybackStateName
+    overlay_state: OverlayStateName
+    engine_ready: bool
+    engine_name: str
+    model_id: str
+    model_verified: bool
+    active_voice_profile: str
+    output_device: str
+    muted: bool
+    volume: float
+    speed: float
+    automatic_reading: bool
+    queue_depth: int
+    active_event: QueueItemSummary | None = None
+    diagnostics: DiagnosticsSnapshot
+
+
+class AdapterCapabilities(BaseModel):
+    manual_capture: bool
+    automatic_capture: bool
+    streaming: bool
+    completion_detection: bool
+    approval_notifications: bool
+
+
+class AdapterRecord(BaseModel):
+    id: str
+    name: str
+    kind: str
+    status: Literal["connected", "available", "planned", "disconnected"]
+    automatic_reading: bool
+    capabilities: AdapterCapabilities
+
+
+class SpeakResponse(BaseModel):
+    request_id: str
+    event_id: str
+    status: Literal["queued", "deduplicated", "filtered", "dropped"]
+    queue_position: int | None = None
+    reason: str | None = None
+
+
+class ErrorDetail(BaseModel):
+    code: str
+    message: str
+    request_id: str
+
+
+class ErrorEnvelope(BaseModel):
+    error: ErrorDetail
