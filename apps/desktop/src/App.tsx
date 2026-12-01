@@ -98,10 +98,25 @@ export interface AppProps {
   initialToken?: string;
 }
 
+interface TauriGlobal {
+  core?: {
+    invoke: <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
+  };
+}
+
+function getTauriInvoke() {
+  const win = window as unknown as { __TAURI__?: TauriGlobal };
+  return win.__TAURI__?.core?.invoke ?? null;
+}
+
 export function App({
   initialEndpoint = "http://127.0.0.1:7865",
   initialToken = "",
 }: AppProps) {
+  const isOverlayOnly = useMemo(
+    () => new URLSearchParams(window.location.search).get("view") === "overlay",
+    [],
+  );
   const [screen, setScreen] = useState<ScreenId>("overview");
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [endpoint, setEndpoint] = useState(
@@ -113,6 +128,19 @@ export function App({
   const [testText, setTestText] = useState(
     "PHŌNĒ local speech infrastructure is operational.",
   );
+
+  useEffect(() => {
+    const invoke = getTauriInvoke();
+    if (!invoke) return;
+    void invoke<{ endpoint: string; token: string }>("get_gateway_bootstrap")
+      .then((boot) => {
+        if (boot.endpoint) setEndpoint(boot.endpoint);
+        if (boot.token) setToken(boot.token);
+      })
+      .catch(() => {
+        // standalone web mode or pairing file not yet generated
+      });
+  }, []);
 
   const [status, setStatus] = useState<StatusSnapshot | null>(null);
   const [voices, setVoices] = useState<VoicesPayload | null>(null);
@@ -199,6 +227,32 @@ export function App({
     if (!status) return;
     const next = await client.updateSettings({ muted: !status.muted });
     setStatus(next);
+  }
+
+  if (isOverlayOnly) {
+    return (
+      <div
+        style={{
+          background: "transparent",
+          padding: 4,
+          display: "flex",
+          justifyContent: "center",
+          alignItems: "center",
+          height: "100vh",
+        }}
+      >
+        <FloatingOverlay
+          state={status?.overlay_state ?? "idle"}
+          sourceLabel={status?.active_event?.source_id ?? "PHŌNĒ"}
+          queueDepth={status?.queue_depth ?? 0}
+          onPauseToggle={() =>
+            void handleControl(status?.playback_state === "paused" ? "resume" : "pause")
+          }
+          onSkip={() => void handleControl("skip")}
+          onStop={() => void handleControl("stop")}
+        />
+      </div>
+    );
   }
 
   return (
