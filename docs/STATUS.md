@@ -1,9 +1,11 @@
 # PHŌNĒ — Capability Status Matrix (`STATUS.md`)
 
 **Last Updated:** `2026-12-01`  
-**Branch:** `bootstrap/phone-foundation`  
+**Branch:** `bootstrap/phone-foundation` (**Feature Freeze Active — `v0.1.0-alpha.1` Private Operational Qualification**)  
 **Allowed Classifications:** `Proposed`, `Investigating`, `Scaffolded`, `Implemented`, `Tested`, `Verified`, `Blocked`, `Deferred`  
-**Full Operational Readiness & Benchmarks:** See `docs/VALIDATION_REPORT.md`
+**Qualification Packet:** `docs/VALIDATION_REPORT.md` · `docs/OPERATOR_TEST_CHECKLIST.md` · `docs/RELEASE_BLOCKERS.md` · `docs/LICENSING_DECISION.md` · `docs/ONTOS_COMPATIBILITY_REPORT.md` · `docs/GITHUB_RELEASE_PLAN.md` · `docs/INSTALLER_VERIFICATION_REPORT.md`
+
+> **Release Readiness Separation:** PHŌNĒ is **ready for private local workstation operational testing** (49/49 automated tests, `506.9–675.8 ms` warm end-to-end time-to-first-audible-speech, `11.12 MB` Tauri 2 release binary verified in installer sandbox), and **NOT yet eligible for public distribution** (`BLK-001` ELENCHOS, `BLK-002` GPL-3.0 G2P, `BLK-003` 12-item interactive operator sign-off, `BLK-004` GitHub `main` governance, `BLK-005` Inno Setup `.exe` build).
 
 | Capability | Status | Evidence / Notes |
 |---|---|---|
@@ -19,7 +21,7 @@
 | Deterministic Content Filter & Secret Redactor | **Verified** | `services/speech-runtime/src/phone_runtime/filter.py` (7/7 Pytest tests). |
 | Priority Scheduler, Deduplicator & Pure State Machine | **Verified** | `queue.py`, `state_machine.py` with `attempt_id` fencing & deterministic replay (3/3 Pytest tests). |
 | Security & Policy Engine (Auth, Origin, Host, Rate Limit, Log Privacy) | **Verified** | Live-runtime verified (`401`/`403`/`413`/`422`, `0` token/transcript leaks in logs) + 2 Pytest suites. |
-| Kokoro-82M v1.0 ONNX CPU Engine & SHA-256 Model Manager | **Verified** | `engine.py`, `models.py`; 54 voices, 315.3 ms warm synth, RTF 0.125, SHA-256 verified, `215.59 MB` RSS. |
+| Kokoro-82M v1.0 ONNX CPU Engine & SHA-256 Model Manager | **Verified** | `engine.py`, `models.py`; 54 voices, `315.3 ms` warm synth (RTF 0.125), **true E2E time-to-first-audible-speech `506.87–675.83 ms` warm / `1215.35 ms` cold**, SHA-256 verified, `215.59 MB` RSS. |
 | Audio Playback Engine & Fast Cancellation | **Verified** | `audio.py` (`SoundDeviceAudioPlayer`), 16+ live Windows endpoints enumerated, **`1.04 ms`** HTTP stop / **`31.55 ms`** audio abort. |
 | Local Gateway (`127.0.0.1:7865` REST + WebSocket) | **Verified** | Live daemon verified (`1.73s`–`2.63s` startup to ready). |
 | `ajphone` CLI & 7-Stage `ajphone check` Gate | **Verified** | `cli.py` + `scripts/ajphone.ps1`; all 7 stages pass (`47` automated tests + `2` Rune tests = `49`). |
@@ -30,8 +32,9 @@
 | Chromium MV3 Extension & Native Messaging | **Tested** | Live `ajphone native-host` framed stdio & `403` origin rejection verified + `3/3` Vitest tests; Chrome/Edge interactive sideload awaits user browser session. |
 | JavaScript (`@ajdigital/phone-sdk`) & Python (`ajphone`) SDKs | **Verified** | `3/3` Vitest + `2/2` Pytest tests pass; encrypted-endpoint guards enforced. |
 | Local MCP Server (`ajphone mcp`, 9 tools) | **Verified** | JSON-RPC stdio server routed through `PolicyEngine` (`test_integrations_phase457.py` PASSED). |
-| Ecosystem Registration (`AgentOps`, `ATLAS`, `KYVERNA`, `ELENCHOS`, `ONTOS`) | **Implemented** | `docs/ecosystem/SERVICE_MANIFEST.json` & `docs/ecosystem/REGISTRATION.md` aligned with `ontos@7889752`. |
-| Windows Per-User Installer Candidate (`packaging/windows/`) | **Implemented** | `ajphone.iss` + `install-windows.ps1` + `docs/INSTALL_WINDOWS.md` + `11.12 MB` release binary; `.exe` wrapper compilation awaits `iscc.exe`. |
-| Independent ELENCHOS Automated Review | **Blocked** | `Elenchos AI v0.2.0` reports `ready: false` (`ELENCHOS_RUNTIME_ROOT` scanner binaries & `report_validator` missing on host). |
+| Ecosystem Registration (`AgentOps`, `ATLAS`, `KYVERNA`, `ELENCHOS`, `ONTOS`) | **Implemented** | `SERVICE_MANIFEST.json`, `AGENTOPS_REGISTRATION.json`, `ONTOS_COMPATIBILITY_REPORT.md` (reconciled against `ontos` `v0.2.0` `d822865`), `ELENCHOS_READINESS_HANDOFF.md`. |
+| Windows Per-User Installer Candidate (`packaging/windows/`) | **Tested** | `install-windows.ps1` Install/Upgrade/Recover/Uninstall verified end-to-end in isolated sandbox (`PHONE.lnk` UTF-8 fix verified; `11.12 MB` release exe SHA-256 recorded in `INSTALLER_VERIFICATION_REPORT.md`); Inno Setup `.exe` build blocked on `iscc.exe` (`BLK-005`). |
+| Independent ELENCHOS Automated Review | **Blocked** | `BLK-001`: `Elenchos AI v0.2.0` reports `ready: false` (`ELENCHOS_RUNTIME_ROOT` & `report_validator` missing); handoff published at `docs/handoffs/ELENCHOS_READINESS_HANDOFF.md`. |
+| Runtime Licensing Compliance (`ADR-003` / Misaki) | **Blocked** | `BLK-002`: Full 45-package Python audit & Apache-2.0 Misaki evaluation in `docs/LICENSING_DECISION.md`; safe for personal use, blocks closed-source binary distribution. |
 | Mobile Companion Core (`apps/mobile`) | **Tested** | 3-mode core & Expo Dev Build config tested (`4/4` Vitest tests); Android APK build **Blocked** on Android SDK/JDK (`ANDROID_HOME` absent). |
 | iOS Companion & Mobile Production Packaging | **Deferred** | Mobile Amendment Phase 5–8. |

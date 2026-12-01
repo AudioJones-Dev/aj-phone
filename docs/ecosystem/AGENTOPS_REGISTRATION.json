@@ -1,0 +1,114 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-01T16:20:00-05:00",
+  "source": "aj-phone/docs/ecosystem/AGENTOPS_REGISTRATION.json",
+  "service_identity": {
+    "service_id": "aj-phone",
+    "display_name": "PHŌNĒ (φωνή)",
+    "repository": "https://github.com/AudioJones-Dev/aj-phone.git",
+    "branch": "bootstrap/phone-foundation",
+    "version": "0.1.0-alpha.1",
+    "classification": "local-first-speech-infrastructure",
+    "independently_deployable": true
+  },
+  "custody_and_ownership": {
+    "organization": "AJ Digital LLC",
+    "primary_owner": "Human Owner (AJ Digital LLC)",
+    "governing_role": "auditory-output-and-status-delivery",
+    "is_orchestrator": false,
+    "is_approval_authority": false,
+    "feature_freeze_active": true,
+    "desktop_framework_ratified": "tauri-2",
+    "experimental_presentation_layers": ["prototypes/rune-desktop"]
+  },
+  "runtime_health": {
+    "bind_scope": "loopback-only",
+    "endpoint": "http://127.0.0.1:7865",
+    "health_url": "GET http://127.0.0.1:7865/health",
+    "status_url": "GET http://127.0.0.1:7865/v1/status",
+    "websocket_url": "ws://127.0.0.1:7865/v1/events",
+    "openapi_contract": "packages/event-contracts/openapi.json",
+    "measured_baseline": {
+      "cold_boot_ms": [1730.4, 2632.0],
+      "e2e_ttfa_cold_ms": 1215.35,
+      "e2e_ttfa_warm_ms": [506.87, 675.83],
+      "warm_kokoro_synth_ms": 315.3,
+      "stop_audio_abort_ms": 31.55,
+      "runtime_rss_mb": 215.59,
+      "desktop_release_exe_mb": 11.12,
+      "desktop_release_rss_mb": 37.69
+    }
+  },
+  "supported_capabilities": [
+    "local-kokoro-82m-tts",
+    "priority-speech-queue",
+    "deterministic-content-filtering-and-secret-redaction",
+    "windows-desktop-control-center-and-floating-hud",
+    "hex-3.5-cooperative-pause-resume",
+    "cross-device-event-and-pairing-contracts",
+    "local-mcp-server-9-tools",
+    "typescript-and-python-sdks"
+  ],
+  "integration_adapters": [
+    { "id": "http-rest-gateway", "status": "live-runtime-verified" },
+    { "id": "websocket-status-stream", "status": "live-runtime-verified" },
+    { "id": "claude-code-stop-hook", "status": "live-cli-verified-global-hook-opt-in-pending" },
+    { "id": "codex-cli-jsonl", "status": "live-cli-verified" },
+    { "id": "codex-desktop-automatic", "status": "unresolved-investigating-hooks-json" },
+    { "id": "antigravity-mcp", "status": "automated-test-verified" },
+    { "id": "ontos-cloudevents-v1", "status": "live-cli-verified-pinned-v0.1.0-v0.2.0-compatible" },
+    { "id": "chromium-mv3-native-host", "status": "native-host-live-verified-browser-sideload-pending" },
+    { "id": "hex-3.5-coordinator", "status": "live-discovery-verified-mic-dictation-test-pending" },
+    { "id": "atlas-reusable-api", "status": "contract-ready-standalone-runtime-preserved" }
+  ],
+  "release_status": {
+    "private_operational_alpha": "ready-for-operator-testing",
+    "public_binary_distribution": "blocked",
+    "independent_assurance_status": "blocked-elenchos-runtime-missing",
+    "automated_checks": "49/49 passed (7/7 ajphone check stages + 2 Rune prototype tests)"
+  },
+  "open_blockers": [
+    { "id": "BLK-001", "severity": "P0", "owner": "ELENCHOS", "summary": "ELENCHOS runtime scanners and report_validator missing (ready: false)" },
+    { "id": "BLK-002", "severity": "P0", "owner": "PHŌNĒ", "summary": "GPL-3.0 phonemizer/espeakng-loader resolution (ADR-003 / Misaki) required prior to closed-source binary distribution" },
+    { "id": "BLK-003", "severity": "P0", "owner": "Human Operator", "summary": "12-item interactive Windows operator checklist pending sign-off" },
+    { "id": "BLK-004", "severity": "P1", "owner": "Owner / GitHub", "summary": "Safe main default-branch initialization and reviewed PR baseline pending" },
+    { "id": "BLK-005", "severity": "P1", "owner": "PHŌNĒ / CI", "summary": "Inno Setup 6 (iscc.exe) needed to compile PHŌNĒ-Setup-0.1.0-x64.exe" }
+  ],
+  "supported_intervention_controls": {
+    "advisory_only_from_agentops": true,
+    "read_endpoints": [
+      "GET /health",
+      "GET /v1/status",
+      "GET /v1/queue",
+      "GET /v1/voices",
+      "GET /v1/audio/devices",
+      "GET /v1/adapters",
+      "GET /v1/devices"
+    ],
+    "authorized_playback_controls": [
+      "POST /v1/playback/pause",
+      "POST /v1/playback/resume",
+      "POST /v1/playback/stop",
+      "POST /v1/playback/skip",
+      "POST /v1/playback/settings (mute, volume, speed, voice_profile_id, output_device)",
+      "DELETE /v1/queue"
+    ],
+    "prohibited_interventions": [
+      "approve-agent-action",
+      "execute-shell-command",
+      "mutate-global-harness-configs-without-owner-approval"
+    ]
+  },
+  "evidence_references": [
+    "docs/VALIDATION_REPORT.md",
+    "docs/STATUS.md",
+    "docs/OPERATOR_TEST_CHECKLIST.md",
+    "docs/RELEASE_BLOCKERS.md",
+    "docs/handoffs/ELENCHOS_READINESS_HANDOFF.md",
+    "docs/LICENSING_DECISION.md",
+    "docs/ONTOS_COMPATIBILITY_REPORT.md",
+    "docs/GITHUB_RELEASE_PLAN.md",
+    "docs/INSTALLER_VERIFICATION_REPORT.md",
+    "docs/research/RUNE_PROTOTYPE_EVALUATION.md"
+  ]
+}
