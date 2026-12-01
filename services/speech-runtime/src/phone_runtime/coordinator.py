@@ -25,6 +25,7 @@ from phone_runtime.contracts import (
 from phone_runtime.devices import CrossDeviceRouter, DeviceRegistry, build_minimal_push_payload
 from phone_runtime.engine import SpeechEngine, SynthesisOutput
 from phone_runtime.filter import filter_speech_text
+from phone_runtime.hex_coordinator import HexCooperativeCoordinator
 from phone_runtime.models import ModelManager
 from phone_runtime.policy import PolicyEngine, TokenPolicy
 from phone_runtime.queue import PrioritySpeechQueue, QueuedSpeechItem
@@ -180,12 +181,14 @@ class SpeechCoordinator:
         audio: AudioPlayer,
         model_manager: ModelManager,
         policy: PolicyEngine,
+        hex_coordinator: HexCooperativeCoordinator | None = None,
     ) -> None:
         self.config = config
         self.engine = engine
         self.audio = audio
         self.model_manager = model_manager
         self.policy = policy
+        self.hex_coordinator = hex_coordinator or HexCooperativeCoordinator(mode="cooperative")
         self.devices = DeviceRegistry(policy)
         self.router = CrossDeviceRouter(self.devices)
         self.queue = PrioritySpeechQueue(
@@ -204,6 +207,7 @@ class SpeechCoordinator:
         self._wake = threading.Event()
         self._shutdown = threading.Event()
         self._worker: threading.Thread | None = None
+        self._hex_thread: threading.Thread | None = None
 
         self._last_synth_ms: float | None = None
         self._last_cancel_ms: float | None = None
@@ -219,6 +223,10 @@ class SpeechCoordinator:
         self._shutdown.clear()
         self._worker = threading.Thread(target=self._run_worker, name="phone-playback", daemon=True)
         self._worker.start()
+        self._hex_thread = threading.Thread(
+            target=self._run_hex_observer, name="phone-hex-observer", daemon=True
+        )
+        self._hex_thread.start()
 
     def stop_service(self) -> None:
         self._shutdown.set()
@@ -227,7 +235,30 @@ class SpeechCoordinator:
         if self._worker is not None:
             self._worker.join(timeout=2.0)
             self._worker = None
+        if self._hex_thread is not None:
+            self._hex_thread.join(timeout=1.0)
+            self._hex_thread = None
         self.engine.shutdown()
+
+    def _run_hex_observer(self) -> None:
+        """Observes Hex recording state ONLY while PHŌNĒ is speaking or paused by Hex."""
+        while not self._shutdown.is_set():
+            with self._state_lock:
+                phase = self._state.phase
+            if phase not in {"speaking", "synthesizing", "paused_by_hex"}:
+                self._shutdown.wait(timeout=0.35)
+                continue
+            transition = self.hex_coordinator.poll_transition(phase)
+            if transition is not None:
+                with self._state_lock:
+                    self._state, effects = step(self._state, MachineEvent(transition))
+                for eff in effects:
+                    if eff.kind == "pause_audio":
+                        self.audio.pause()
+                    elif eff.kind == "resume_audio":
+                        self.audio.resume()
+                self._broadcast("status.changed", {"hex_transition": transition})
+            self._shutdown.wait(timeout=0.15)
 
     def subscribe_events(self) -> asyncio.Queue[dict[str, Any]]:
         q: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=64)
