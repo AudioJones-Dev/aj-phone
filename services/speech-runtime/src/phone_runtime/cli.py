@@ -141,8 +141,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_ingest.add_argument(
         "--adapter",
-        choices=["claude-hook", "codex-jsonl", "ontos"],
+        choices=["claude-hook", "codex-hook", "codex-jsonl", "ontos"],
         required=True,
+    )
+    p_ingest.add_argument(
+        "--hook-safe",
+        action="store_true",
+        help="Fail open (exit 0 silently) if PHŌNĒ gateway is offline so agent hooks are never disrupted",
     )
     return parser
 
@@ -175,26 +180,38 @@ def main(argv: list[str] | None = None) -> int:
         from phone_runtime.adapters import (
             adapt_claude_stop_hook,
             adapt_codex_app_server_message,
+            adapt_codex_stop_hook,
             adapt_ecosystem_event,
         )
 
         raw = sys.stdin.read().strip()
         if not raw:
-            _print_result({"ingested": 0}, args.as_json)
+            if not args.hook_safe:
+                _print_result({"ingested": 0}, args.as_json)
             return 0
         lines = [ln for ln in raw.splitlines() if ln.strip()] if args.adapter == "codex-jsonl" else [raw]
         results = []
-        for line in lines:
-            payload = json.loads(line)
-            if args.adapter == "claude-hook":
-                ev = adapt_claude_stop_hook(payload)
-            elif args.adapter == "codex-jsonl":
-                ev = adapt_codex_app_server_message(payload)
-            else:
-                ev = adapt_ecosystem_event(payload)
-            if ev is not None:
-                results.append(_request(cfg, "POST", "/v1/speak", json_body=ev.model_dump(mode="json")))
-        _print_result({"ingested": len(results), "results": results}, args.as_json)
+        try:
+            for line in lines:
+                payload = json.loads(line)
+                if args.adapter == "claude-hook":
+                    ev = adapt_claude_stop_hook(payload)
+                elif args.adapter == "codex-hook":
+                    ev = adapt_codex_stop_hook(payload)
+                elif args.adapter == "codex-jsonl":
+                    ev = adapt_codex_app_server_message(payload)
+                else:
+                    ev = adapt_ecosystem_event(payload)
+                if ev is not None:
+                    results.append(
+                        _request(cfg, "POST", "/v1/speak", json_body=ev.model_dump(mode="json"))
+                    )
+        except (httpx.ConnectError, httpx.TimeoutException, json.JSONDecodeError, ValueError):
+            if args.hook_safe:
+                return 0
+            raise
+        if not args.hook_safe:
+            _print_result({"ingested": len(results), "results": results}, args.as_json)
         return 0
 
     if args.command == "mcp":

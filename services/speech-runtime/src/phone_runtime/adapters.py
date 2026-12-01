@@ -54,6 +54,32 @@ def adapt_claude_stop_hook(payload: dict[str, Any]) -> SpeechEvent | None:
     )
 
 
+def adapt_codex_stop_hook(payload: dict[str, Any]) -> SpeechEvent | None:
+    """Converts a Codex native `Stop` hook stdin JSON payload into a SpeechEvent v1.0."""
+    text = str(payload.get("last_assistant_message") or "").strip()
+    if not text:
+        return None
+    session_id = payload.get("session_id")
+    cwd = payload.get("cwd")
+    return SpeechEvent(
+        schema_version="1.0",
+        source_id="codex",
+        agent_id="codex-agent",
+        session_id=str(session_id) if session_id else None,
+        event_type="assistant.response",
+        priority="normal",
+        text=text,
+        voice_profile_id="engineering",
+        reading_mode="conversational",
+        playback_mode="automatic",
+        routing=RoutingDirective(
+            delivery_policy="preferred_device",
+            origin_device_id="local-desktop",
+        ),
+        metadata={"cwd": cwd, "adapter": "codex-stop-hook"},
+    )
+
+
 def adapt_codex_app_server_message(message: dict[str, Any]) -> SpeechEvent | None:
     """Converts a Codex App Server JSON-RPC 2.0 notification/request into a SpeechEvent v1.0.
     Handles completed assistant turns and human approval requests (spoken verbatim, never auto-approved).
