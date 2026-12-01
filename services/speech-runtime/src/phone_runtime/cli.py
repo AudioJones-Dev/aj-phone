@@ -134,6 +134,8 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("status", help="Show live PHŌNĒ status")
     sub.add_parser("doctor", help="Run local diagnostics")
     sub.add_parser("token", help="Print local pairing token for configuring desktop UI or SDK")
+    sub.add_parser("mcp", help="Run local PHŌNĒ MCP server over stdio")
+    sub.add_parser("native-host", help="Run Chromium/Edge Native Messaging host over stdio")
     return parser
 
 
@@ -155,6 +157,34 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "token":
         _print_result({"endpoint": _base_url(cfg), "token": cfg.admin_token}, args.as_json)
         return 0
+
+    if args.command == "native-host":
+        from phone_runtime.native_messaging import run_native_host_stdio
+
+        return run_native_host_stdio(cfg)
+
+    if args.command == "mcp":
+        from phone_runtime.audio import SoundDeviceAudioPlayer
+        from phone_runtime.coordinator import SpeechCoordinator
+        from phone_runtime.engine import KokoroOnnxEngine
+        from phone_runtime.mcp_server import PhoneMcpServer
+        from phone_runtime.policy import PolicyEngine, TokenPolicy
+
+        mm = ModelManager(cfg.model_dir)
+        pol = PolicyEngine(cfg.admin_token, cfg.rate_limit_per_minute)
+        mcp_policy = TokenPolicy(
+            token=cfg.admin_token,
+            client_id="local-mcp",
+            scopes=frozenset({"read", "speak", "control"}),
+            max_priority="high",
+            allow_interrupt=False,
+        )
+        coord = SpeechCoordinator(cfg, KokoroOnnxEngine(mm), SoundDeviceAudioPlayer(), mm, pol)
+        coord.start()
+        try:
+            return PhoneMcpServer(coord, mcp_policy).serve_stdio()
+        finally:
+            coord.stop_service()
 
     if args.command == "models" and args.download:
         mm = ModelManager(cfg.model_dir)
