@@ -161,7 +161,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.port is not None:
             cfg.port = args.port
         app = create_app(cfg)
-        uvicorn.run(app, host=cfg.host, port=cfg.port, log_level="info")
+        uvicorn.run(app, host=cfg.host, port=cfg.port, log_level="info", access_log=False)
         return 0
 
     if args.command == "doctor":
