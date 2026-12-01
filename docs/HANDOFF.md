@@ -2,7 +2,7 @@
 
 **Date:** `2026-12-01`  
 **Branch:** `bootstrap/phone-foundation` (never merged to `main` without human approval)  
-**Milestone Completed:** Phase 0 (Discovery & Feasibility), Phase 1 (Repository Bootstrap), and Phase 2 (Verified Local Kokoro-82M Speech Synthesis Vertical Slice + Desktop UI Foundation)
+**Milestone Completed:** Phase 0–2 (Kokoro-82M Vertical Slice), Phase 3 Native Windows Tauri 2 Shell (`apps/desktop/src-tauri`), Rune Windows 11 Build & Headless GPU Spike (`73a372dd63b...`), and Mobile & Cross-Device Amendment Phases 1–2 (`ADR-004`, `CROSS_DEVICE.md`, `device-registration.v1.json`, cross-device router & `/v1/devices/*` API)
 
 ---
 

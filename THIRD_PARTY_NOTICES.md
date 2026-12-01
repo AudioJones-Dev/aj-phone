@@ -5,7 +5,9 @@ PHŌNĒ (AJ Digital LLC) preserves all required copyright notices and license ob
 ## 1. Architectural & Research References (No Source Copied in Bootstrap Wave)
 
 - **Hex** (`https://github.com/anomalyco/hex`, audited at commit `024ccec21cdce9826c65718f65b52715f0aaa4fd`, `v3.5.2`) — MIT License, Copyright Anomaly Innovations, Inc. Used as architectural, CLI, local-API, and UX reference only; no branding, icons, audio assets, or source files copied in Phase 0–2.
-- **Rune** (`https://github.com/anomalyco/rune`, audited at commit `d4cf8549d68d77c4284bbb34b0301ebc350f2984`) — MIT License, Copyright (c) 2026 Anomaly. Used as architectural and agent-native verification methodology reference only.
+- **Rune** (`https://github.com/anomalyco/rune`, audited at commits `d4cf8549d68d77c4284bbb34b0301ebc350f2984` and `73a372dd63b81b3a5f06264f066bd3d06ba4afd7`) — MIT License, Copyright (c) 2026 Anomaly. Used as architectural, Win32 overlay-flag (`WS_EX_NOACTIVATE`), and agent-native verification methodology reference only.
+- **sherpa-onnx** (`https://github.com/k2-fsa/sherpa-onnx`) — Apache License 2.0. Evaluated as the primary mobile on-device Kokoro-82M runtime candidate (`ADR-004`).
+- **OpenMobileTTS** (`https://github.com/chrissotraidis/openmobiletts`) — Apache License 2.0. Audited as an Android `sherpa-onnx` + Kokoro architectural reference only.
 
 ## 2. Speech Models (Downloaded Locally on User Consent — Not Committed to Git)
 

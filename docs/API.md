@@ -26,7 +26,12 @@
 | `DELETE` | `/v1/queue` | `control` | Clear all pending queued items. |
 | `GET` | `/v1/adapters` | `read` | Registered application/integration adapters and declared capability flags. |
 | `GET` | `/v1/audio/devices` | `read` | Enumerated local audio output devices and active selection. |
-| `WS` | `/v1/events` | `read` | Real-time JSON event stream (`status.changed`, `queue.updated`, `playback.started`, `playback.stopped`, `engine.error`). |
+| `GET` | `/v1/devices` | `read` | List registered desktop, mobile, and browser devices and their capabilities/DND status. |
+| `POST` | `/v1/devices/register` | `admin` | Pair a device and issue a scoped, revocable device bearer token. |
+| `POST` | `/v1/devices/{device_id}/state` | `control` | Update device online, preferred, or Do Not Disturb state. |
+| `POST` | `/v1/devices/{device_id}/claim` | `control` | Claim an event's `dedup_key` to prevent duplicate speech across connected devices. |
+| `DELETE` | `/v1/devices/{device_id}` | `admin` | Revoke a paired device and immediately invalidate its scoped credential. |
+| `WS` | `/v1/events` | `read` | Real-time JSON event stream (`status.changed`, `queue.updated`, `playback.started`, `playback.stopped`, `device.route`, `engine.error`). |
 
 ## Structured Error Envelope
 
