@@ -43,7 +43,13 @@ class RuntimeConfig:
     redact_secrets: bool = True
     allow_queue_text_preview: bool = False
     max_body_bytes: int = 64 * 1024
-    max_queue_size: int = 50
+    max_queue_size: int = 10
+    max_auto_text_chars: int = 900
+    max_queued_text_bytes: int = 32 * 1024
+    max_queued_duration_seconds: float = 120.0
+    per_session_rate_limit_per_minute: int = 12
+    onnx_intra_threads: int = 4
+    onnx_inter_threads: int = 1
     dedup_window_seconds: float = 30.0
     rate_limit_per_minute: int = 120
     allowed_origins: tuple[str, ...] = (

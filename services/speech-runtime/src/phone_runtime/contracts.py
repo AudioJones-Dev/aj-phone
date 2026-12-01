@@ -27,13 +27,18 @@ EventType = Literal[
 Priority = Literal["critical", "high", "normal", "low", "deferred"]
 ReadingMode = Literal["verbatim", "conversational", "notifications"]
 PlaybackMode = Literal["manual", "automatic"]
+ListeningMode = Literal["manual", "focused", "subscribed", "notifications", "broadcast"]
+Audience = Literal["human_operator", "agent_to_agent", "internal", "unknown"]
 InterruptPolicy = Literal["none", "pause_current", "stop_current", "clear_queue"]
 PlaybackStateName = Literal[
+    "disabled",
     "idle",
+    "queued",
     "synthesizing",
     "speaking",
     "paused",
     "paused_by_hex",
+    "stopping",
     "muted",
     "error",
 ]
@@ -166,8 +171,16 @@ class SpeechEvent(BaseModel):
     )
     source_id: str = Field(min_length=1, max_length=64, pattern=r"^[a-z0-9._-]+$")
     agent_id: str | None = Field(default=None, max_length=64)
+    runtime_id: str | None = Field(default=None, max_length=64)
     session_id: str | None = Field(default=None, max_length=128)
+    repository_id: str | None = Field(default=None, max_length=128)
+    work_item_id: str | None = Field(default=None, max_length=128)
     event_type: EventType
+    audience: Audience = "unknown"
+    classification: str = Field(default="internal", max_length=32)
+    origin: str | None = Field(default=None, max_length=128)
+    dedup_key: str | None = Field(default=None, max_length=128)
+    correlation_id: str | None = Field(default=None, max_length=128)
     priority: Priority = "normal"
     text: str = Field(min_length=1, max_length=8000)
     voice_profile_id: str | None = Field(default=None, max_length=64)
@@ -198,6 +211,33 @@ class PlaybackSettingsPatch(BaseModel):
     voice_profile_id: str | None = Field(default=None, max_length=64)
     output_device: str | None = Field(default=None, max_length=128)
     automatic_reading: bool | None = None
+    listening_mode: ListeningMode | None = None
+    focused_session_id: str | None = Field(default=None, max_length=128)
+
+
+class ModePatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    listening_mode: ListeningMode
+    automatic_reading: bool | None = None
+    focused_session_id: str | None = Field(default=None, max_length=128)
+
+
+class SessionRecord(BaseModel):
+    session_id: str
+    source_id: str
+    agent_id: str | None = None
+    runtime_id: str | None = None
+    repository_id: str | None = None
+    subscribed: bool = False
+    focused: bool = False
+    muted: bool = False
+    last_seen_at: str
+    events_seen: int = 0
+    events_admitted: int = 0
+    events_suppressed: int = 0
+    last_suppression_reason: str | None = None
+    agentops_linked: bool = False
 
 
 class VoiceProfile(BaseModel):
@@ -216,12 +256,17 @@ class QueueItemSummary(BaseModel):
     event_id: str
     source_id: str
     agent_id: str | None = None
+    session_id: str | None = None
     event_type: EventType
+    audience: Audience = "unknown"
+    classification: str = "internal"
     priority: Priority
     voice_profile_id: str
     created_at: str
     char_count: int
     chunk_count: int
+    estimated_duration_s: float = 0.0
+    admission_reason: str = "manual_request"
     text_preview: str | None = None
 
 
@@ -231,8 +276,14 @@ class DiagnosticsSnapshot(BaseModel):
     events_spoken: int = 0
     events_dropped: int = 0
     events_deduplicated: int = 0
+    events_suppressed: int = 0
     events_failed: int = 0
     rss_mb: float | None = None
+    private_mb: float | None = None
+    handle_count: int | None = None
+    thread_count: int | None = None
+    queued_text_bytes: int = 0
+    queued_estimated_duration_s: float = 0.0
 
 
 class StatusSnapshot(BaseModel):
@@ -249,6 +300,12 @@ class StatusSnapshot(BaseModel):
     volume: float
     speed: float
     automatic_reading: bool
+    listening_mode: ListeningMode = "manual"
+    focused_session_id: str | None = None
+    subscribed_sessions: list[str] = Field(default_factory=list)
+    muted_sessions: list[str] = Field(default_factory=list)
+    muted_sources: list[str] = Field(default_factory=list)
+    muted_agents: list[str] = Field(default_factory=list)
     queue_depth: int
     active_event: QueueItemSummary | None = None
     diagnostics: DiagnosticsSnapshot

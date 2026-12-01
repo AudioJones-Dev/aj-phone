@@ -138,7 +138,7 @@ def test_security_auth_origin_host_size_priority_and_privacy(tmp_path: Path):
         )
         assert bad_schema.status_code == 422
 
-        # 11. Duplicate event replay deduplicated + queue text preview omitted by default
+        # 11. Master mute suppresses events without accumulating a hidden backlog (INCIDENT-001)
         client.post(
             "/v1/playback/settings",
             headers={"Authorization": f"Bearer {admin_token}"},
@@ -150,6 +150,19 @@ def test_security_auth_origin_host_size_priority_and_privacy(tmp_path: Path):
             "event_type": "assistant.response",
             "text": "Confidential quarterly revenue numbers.",
         }
+        muted_r = client.post("/v1/speak", headers={"Authorization": f"Bearer {limited_token}"}, json=ev)
+        assert muted_r.status_code == 200 and muted_r.json()["status"] == "filtered"
+        assert muted_r.json()["reason"] == "master_muted"
+        assert (
+            client.get("/v1/queue", headers={"Authorization": f"Bearer {limited_token}"}).json()["count"] == 0
+        )
+
+        # 12. When unmuted, duplicate replay is deduplicated + queue text preview omitted by default
+        client.post(
+            "/v1/playback/settings",
+            headers={"Authorization": f"Bearer {admin_token}"},
+            json={"muted": False},
+        )
         r1 = client.post("/v1/speak", headers={"Authorization": f"Bearer {limited_token}"}, json=ev)
         r2 = client.post("/v1/speak", headers={"Authorization": f"Bearer {limited_token}"}, json=ev)
         assert r1.status_code == 200 and r1.json()["status"] == "queued"
@@ -157,9 +170,10 @@ def test_security_auth_origin_host_size_priority_and_privacy(tmp_path: Path):
 
         q_resp = client.get("/v1/queue", headers={"Authorization": f"Bearer {limited_token}"})
         assert q_resp.status_code == 200
-        pending = q_resp.json()["pending"]
-        assert len(pending) == 1
-        assert pending[0]["text_preview"] is None
+        q_data = q_resp.json()
+        all_items = ([q_data["active"]] if q_data["active"] else []) + q_data["pending"]
+        assert all(item["text_preview"] is None for item in all_items)
+        assert "Confidential" not in str(q_data)
 
 
 def test_rate_limiting_enforced(tmp_path: Path):

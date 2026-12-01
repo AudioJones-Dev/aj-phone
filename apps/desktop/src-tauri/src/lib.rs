@@ -60,21 +60,35 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open Control Center", true, None::<&str>)?;
     let overlay = MenuItem::with_id(app, "overlay", "Toggle Speech Overlay", true, None::<&str>)?;
     let sep1 = PredefinedMenuItem::separator(app)?;
+    let mute = MenuItem::with_id(app, "mute", "Master Mute / Unmute (Ctrl+Alt+M)", true, None::<&str>)?;
+    let stop_clear = MenuItem::with_id(app, "stop_clear", "Stop & Clear Queue (Ctrl+Alt+S)", true, None::<&str>)?;
+    let disable_auto = MenuItem::with_id(app, "disable_auto", "Disable Automatic Reading (Manual Mode)", true, None::<&str>)?;
     let read_sel = MenuItem::with_id(app, "read", "Read Selected Text (Ctrl+Alt+R)", true, None::<&str>)?;
     let pause = MenuItem::with_id(app, "pause", "Pause / Resume (Ctrl+Alt+P)", true, None::<&str>)?;
-    let stop = MenuItem::with_id(app, "stop", "Stop Speaking (Ctrl+Alt+S)", true, None::<&str>)?;
-    let mute = MenuItem::with_id(app, "mute", "Mute / Unmute (Ctrl+Alt+M)", true, None::<&str>)?;
     let sep2 = PredefinedMenuItem::separator(app)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit PHŌNĒ", true, None::<&str>)?;
+    let shutdown_rt = MenuItem::with_id(app, "shutdown_runtime", "Shutdown Speech Runtime (127.0.0.1:7865)", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Exit Desktop Shell (Keep Runtime)", true, None::<&str>)?;
 
     let menu = Menu::with_items(
         app,
-        &[&open, &overlay, &sep1, &read_sel, &pause, &stop, &mute, &sep2, &quit],
+        &[
+            &open,
+            &overlay,
+            &sep1,
+            &mute,
+            &stop_clear,
+            &disable_auto,
+            &read_sel,
+            &pause,
+            &sep2,
+            &shutdown_rt,
+            &quit,
+        ],
     )?;
 
     let mut builder = TrayIconBuilder::with_id("phone-tray")
         .menu(&menu)
-        .tooltip("PHŌNĒ — Local Speech Infrastructure")
+        .tooltip("PHŌNĒ — Local Speech Infrastructure (Manual Mode Default)")
         .on_menu_event(|app, event| match event.id().as_ref() {
             "open" => focus_main_window(app),
             "overlay" => toggle_overlay_window(app),
@@ -88,15 +102,26 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
                     let _ = gateway::toggle_pause_or_resume();
                 });
             }
-            "stop" => {
+            "stop_clear" => {
                 std::thread::spawn(|| {
-                    let _ = gateway::post_playback("stop");
+                    let _ = gateway::post_playback("stop-and-clear");
+                });
+            }
+            "disable_auto" => {
+                std::thread::spawn(|| {
+                    let _ = gateway::disable_automatic_reading();
                 });
             }
             "mute" => {
                 std::thread::spawn(|| {
                     let _ = gateway::toggle_mute();
                 });
+            }
+            "shutdown_runtime" => {
+                std::thread::spawn(|| {
+                    let _ = gateway::shutdown_runtime();
+                });
+                app.exit(0);
             }
             "quit" => app.exit(0),
             _ => {}
@@ -146,7 +171,7 @@ fn setup_shortcuts(app: &tauri::App) {
                         let _ = gateway::toggle_pause_or_resume();
                     }
                     "stop" => {
-                        let _ = gateway::post_playback("stop");
+                        let _ = gateway::post_playback("stop-and-clear");
                     }
                     "skip" => {
                         let _ = gateway::post_playback("skip");

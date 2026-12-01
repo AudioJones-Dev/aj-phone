@@ -28,6 +28,36 @@ _ONTOS_EVENT_MAP: dict[str, tuple[EventType, Priority]] = {
 }
 
 
+def _infer_hook_audience(payload: dict[str, Any]) -> str:
+    """Provider Stop hooks cannot guarantee human-facing intent.
+    Detect obvious subagent/internal/review turns as 'internal'; otherwise keep 'unknown'
+    so explicit operator session subscription is required before automatic speech."""
+    if payload.get("stop_hook_active") is True:
+        return "internal"
+    if payload.get("is_subagent") is True or payload.get("parent_session_id"):
+        return "internal"
+    agent_type = str(payload.get("agent_type") or payload.get("role") or "").lower()
+    if any(tok in agent_type for tok in ("subagent", "review", "background", "worker", "internal")):
+        return "internal"
+    transcript_path = str(payload.get("transcript_path") or "").lower()
+    if "subagent" in transcript_path:
+        return "internal"
+    explicit = str(payload.get("audience") or "").lower()
+    if explicit in {"human_operator", "agent_to_agent", "internal", "unknown"}:
+        return explicit
+    return "unknown"
+
+
+def _repo_id_from_cwd(cwd: Any) -> str | None:
+    if not cwd:
+        return None
+    cleaned = str(cwd).rstrip("/\\")
+    if not cleaned:
+        return None
+    parts = cleaned.replace("\\", "/").split("/")
+    return parts[-1][:128] if parts else None
+
+
 def adapt_claude_stop_hook(payload: dict[str, Any]) -> SpeechEvent | None:
     """Converts a Claude Code `Stop` hook stdin JSON payload into a SpeechEvent v1.0."""
     text = str(payload.get("last_assistant_message") or "").strip()
@@ -35,12 +65,17 @@ def adapt_claude_stop_hook(payload: dict[str, Any]) -> SpeechEvent | None:
         return None
     session_id = payload.get("session_id")
     cwd = payload.get("cwd")
+    audience = _infer_hook_audience(payload)
     return SpeechEvent(
         schema_version="1.0",
         source_id="claude",
         agent_id="claude-code",
+        runtime_id="claude-cli",
         session_id=str(session_id) if session_id else None,
+        repository_id=_repo_id_from_cwd(cwd),
         event_type="assistant.response",
+        audience=audience,  # type: ignore[arg-type]
+        origin="claude-stop-hook",
         priority="normal",
         text=text,
         voice_profile_id="claude",
@@ -61,12 +96,17 @@ def adapt_codex_stop_hook(payload: dict[str, Any]) -> SpeechEvent | None:
         return None
     session_id = payload.get("session_id")
     cwd = payload.get("cwd")
+    audience = _infer_hook_audience(payload)
     return SpeechEvent(
         schema_version="1.0",
         source_id="codex",
         agent_id="codex-agent",
+        runtime_id="codex",
         session_id=str(session_id) if session_id else None,
+        repository_id=_repo_id_from_cwd(cwd),
         event_type="assistant.response",
+        audience=audience,  # type: ignore[arg-type]
+        origin="codex-stop-hook",
         priority="normal",
         text=text,
         voice_profile_id="engineering",

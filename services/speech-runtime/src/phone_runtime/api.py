@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+import os
+import signal
+import threading
 import uuid
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI, Header, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Header, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -19,6 +22,7 @@ from phone_runtime.contracts import (
     DeviceStatePatch,
     ErrorDetail,
     ErrorEnvelope,
+    ModePatch,
     PlaybackSettingsPatch,
     SpeakResponse,
     SpeechEvent,
@@ -55,7 +59,11 @@ def create_app(
 ) -> FastAPI:
     cfg = config or RuntimeConfig.from_env()
     model_manager = ModelManager(cfg.model_dir)
-    eng = engine or KokoroOnnxEngine(model_manager)
+    eng = engine or KokoroOnnxEngine(
+        model_manager,
+        intra_threads=cfg.onnx_intra_threads,
+        inter_threads=cfg.onnx_inter_threads,
+    )
     aud = audio or SoundDeviceAudioPlayer()
     pol = policy or PolicyEngine(
         admin_token=cfg.admin_token,
@@ -198,9 +206,21 @@ def create_app(
         return coordinator.resume()
 
     @app.post("/v1/playback/stop", response_model=StatusSnapshot)
-    async def stop(authorization: str | None = Header(default=None)) -> StatusSnapshot:
+    async def stop(
+        clear: bool = Query(default=False),
+        authorization: str | None = Header(default=None),
+    ) -> StatusSnapshot:
         _auth(authorization, "control")
+        if clear:
+            status_snap, _ = coordinator.stop_and_clear()
+            return status_snap
         return coordinator.stop()
+
+    @app.post("/v1/playback/stop-and-clear")
+    async def stop_and_clear(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+        _auth(authorization, "control")
+        status_snap, cleared = coordinator.stop_and_clear()
+        return {"cleared": cleared, "status": status_snap.model_dump()}
 
     @app.post("/v1/playback/skip", response_model=StatusSnapshot)
     async def skip(authorization: str | None = Header(default=None)) -> StatusSnapshot:
@@ -214,6 +234,89 @@ def create_app(
     ) -> StatusSnapshot:
         _auth(authorization, "control")
         return coordinator.update_settings(patch)
+
+    @app.post("/v1/mode", response_model=StatusSnapshot)
+    async def set_mode(
+        patch: ModePatch,
+        authorization: str | None = Header(default=None),
+    ) -> StatusSnapshot:
+        _auth(authorization, "control")
+        return coordinator.set_mode(
+            patch.listening_mode,
+            automatic_reading=patch.automatic_reading,
+            focused_session_id=patch.focused_session_id,
+        )
+
+    @app.get("/v1/sessions")
+    async def list_sessions(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+        _auth(authorization, "read")
+        return coordinator.list_sessions()
+
+    @app.post("/v1/sessions/{session_id}/subscribe", response_model=StatusSnapshot)
+    async def subscribe_session(
+        session_id: str,
+        authorization: str | None = Header(default=None),
+    ) -> StatusSnapshot:
+        _auth(authorization, "control")
+        return coordinator.subscribe_session(session_id)
+
+    @app.post("/v1/sessions/{session_id}/unsubscribe", response_model=StatusSnapshot)
+    async def unsubscribe_session(
+        session_id: str,
+        authorization: str | None = Header(default=None),
+    ) -> StatusSnapshot:
+        _auth(authorization, "control")
+        return coordinator.unsubscribe_session(session_id)
+
+    @app.post("/v1/sessions/{session_id}/focus", response_model=StatusSnapshot)
+    async def focus_session(
+        session_id: str,
+        authorization: str | None = Header(default=None),
+    ) -> StatusSnapshot:
+        _auth(authorization, "control")
+        return coordinator.focus_session(session_id)
+
+    @app.post("/v1/sessions/{session_id}/mute", response_model=StatusSnapshot)
+    async def mute_session(
+        session_id: str,
+        muted: bool = Query(default=True),
+        authorization: str | None = Header(default=None),
+    ) -> StatusSnapshot:
+        _auth(authorization, "control")
+        return coordinator.mute_session(session_id, muted=muted)
+
+    @app.post("/v1/sources/{source_id}/mute", response_model=StatusSnapshot)
+    async def mute_source(
+        source_id: str,
+        muted: bool = Query(default=True),
+        authorization: str | None = Header(default=None),
+    ) -> StatusSnapshot:
+        _auth(authorization, "control")
+        return coordinator.mute_source(source_id, muted=muted)
+
+    @app.post("/v1/agents/{agent_id}/mute", response_model=StatusSnapshot)
+    async def mute_agent(
+        agent_id: str,
+        muted: bool = Query(default=True),
+        authorization: str | None = Header(default=None),
+    ) -> StatusSnapshot:
+        _auth(authorization, "control")
+        return coordinator.mute_agent(agent_id, muted=muted)
+
+    @app.post("/v1/runtime/shutdown")
+    async def runtime_shutdown(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+        _auth(authorization, "admin")
+        coordinator.stop_and_clear()
+        if os.environ.get("PHONE_DISABLE_PROCESS_EXIT") != "1":
+
+            def _terminate() -> None:
+                import time as _time
+
+                _time.sleep(0.15)
+                os.kill(os.getpid(), signal.SIGTERM)
+
+            threading.Thread(target=_terminate, daemon=True).start()
+        return {"shutting_down": True}
 
     @app.get("/v1/voices")
     async def list_voices(authorization: str | None = Header(default=None)) -> dict[str, Any]:

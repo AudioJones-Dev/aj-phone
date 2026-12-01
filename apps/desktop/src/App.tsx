@@ -1,4 +1,8 @@
-import type { AdapterRecord, StatusSnapshot } from "@ajdigital/phone-event-contracts";
+import type {
+  AdapterRecord,
+  ListeningMode,
+  StatusSnapshot,
+} from "@ajdigital/phone-event-contracts";
 import {
   Activity,
   AppWindow,
@@ -10,12 +14,16 @@ import {
   ListMusic,
   Mic,
   Moon,
+  Pause,
   Play,
+  Radio,
   Shield,
+  SkipForward,
   Sliders,
   Square,
   Sun,
   Terminal,
+  Users,
   Volume2,
   VolumeX,
   Wrench,
@@ -26,12 +34,15 @@ import {
   type ModelInfo,
   PhoneGatewayClient,
   type QueuePayload,
+  type SessionsPayload,
   type VoicesPayload,
 } from "./api";
 import { FloatingOverlay } from "./components/FloatingOverlay";
 
 type ScreenId =
   | "overview"
+  | "modes"
+  | "sessions"
   | "applications"
   | "voices"
   | "models"
@@ -47,39 +58,70 @@ type ScreenId =
   | "settings"
   | "about";
 
+const LISTENING_MODE_META: {
+  id: ListeningMode;
+  label: string;
+  desc: string;
+  caution?: string;
+}[] = [
+  {
+    id: "manual",
+    label: "Manual (Default — Silence by Default)",
+    desc: "Speaks only explicitly requested text (Speak button, CLI, Ctrl+Alt+R). All automatic agent hooks are suppressed.",
+  },
+  {
+    id: "focused",
+    label: "Focused (Single Session)",
+    desc: "Speaks completed responses exclusively from one operator-selected session.",
+  },
+  {
+    id: "subscribed",
+    label: "Subscribed (Selected Sessions)",
+    desc: "Speaks responses only from sessions explicitly subscribed in the Sessions tab.",
+  },
+  {
+    id: "notifications",
+    label: "Notifications Only",
+    desc: "Speaks only high-priority approvals, task failures, and critical system alerts.",
+  },
+  {
+    id: "broadcast",
+    label: "Broadcast (Human-Operator Only)",
+    desc: "Speaks eligible human_operator events across sessions. Agent-to-agent, internal, and unknown-audience traffic remain suppressed.",
+    caution: "Explicit opt-in only. Never enabled automatically at startup.",
+  },
+];
+
 const NAV_GROUPS: { heading: string; items: { id: ScreenId; label: string; icon: typeof Activity }[] }[] = [
   {
-    heading: "GENERAL",
+    heading: "CONTROL",
     items: [
       { id: "overview", label: "Overview", icon: Activity },
-      { id: "applications", label: "Applications", icon: AppWindow },
-      { id: "voices", label: "Voices", icon: Volume2 },
-      { id: "models", label: "Models", icon: Cpu },
+      { id: "modes", label: "Listening Modes", icon: Radio },
+      { id: "sessions", label: "Sessions", icon: Users },
       { id: "queue", label: "Speech Queue", icon: ListMusic },
+      { id: "applications", label: "Integrations", icon: AppWindow },
     ],
   },
   {
-    heading: "PREFERENCES",
+    heading: "AUDIO & VOICE",
     items: [
+      { id: "voices", label: "Voices", icon: Volume2 },
       { id: "audio", label: "Audio", icon: Headphones },
+      { id: "models", label: "Models", icon: Cpu },
       { id: "shortcuts", label: "Shortcuts", icon: Keyboard },
       { id: "rules", label: "Reading Rules", icon: Sliders },
       { id: "hex", label: "Hex Integration", icon: Mic },
     ],
   },
   {
-    heading: "DEVELOPER",
-    items: [
-      { id: "api", label: "API & SDK", icon: Terminal },
-      { id: "mcp", label: "MCP", icon: Layers },
-      { id: "diagnostics", label: "Diagnostics", icon: Wrench },
-    ],
-  },
-  {
     heading: "SYSTEM",
     items: [
-      { id: "privacy", label: "Privacy", icon: Shield },
+      { id: "diagnostics", label: "Diagnostics", icon: Wrench },
       { id: "settings", label: "Settings", icon: Sliders },
+      { id: "api", label: "API & SDK", icon: Terminal },
+      { id: "mcp", label: "MCP", icon: Layers },
+      { id: "privacy", label: "Privacy", icon: Shield },
       { id: "about", label: "About", icon: Info },
     ],
   },
@@ -146,6 +188,7 @@ export function App({
   const [voices, setVoices] = useState<VoicesPayload | null>(null);
   const [models, setModels] = useState<{ model_dir: string; models: ModelInfo[] } | null>(null);
   const [queue, setQueue] = useState<QueuePayload | null>(null);
+  const [sessions, setSessions] = useState<SessionsPayload | null>(null);
   const [adapters, setAdapters] = useState<AdapterRecord[]>([]);
   const [devices, setDevices] = useState<{ active: string; devices: AudioDeviceInfo[] } | null>(
     null,
@@ -168,13 +211,14 @@ export function App({
     }
     try {
       setError(null);
-      const [st, v, m, q, ad, dev] = await Promise.all([
+      const [st, v, m, q, ad, dev, ses] = await Promise.all([
         client.getStatus(),
         client.getVoices(),
         client.getModels(),
         client.getQueue(),
         client.getAdapters(),
         client.getAudioDevices(),
+        client.getSessions().catch(() => null),
       ]);
       setStatus(st);
       setVoices(v);
@@ -182,6 +226,7 @@ export function App({
       setQueue(q);
       setAdapters(ad.adapters);
       setDevices(dev);
+      if (ses) setSessions(ses);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to reach PHŌNĒ gateway");
     }
@@ -227,6 +272,37 @@ export function App({
     if (!status) return;
     const next = await client.updateSettings({ muted: !status.muted });
     setStatus(next);
+  }
+
+  async function handleStopAndClear() {
+    try {
+      const res = await client.stopAndClear();
+      setStatus(res.status);
+      await refreshAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Stop and clear failed");
+    }
+  }
+
+  async function handleSetMode(mode: ListeningMode) {
+    try {
+      const next = await client.setMode(mode);
+      setStatus(next);
+      await refreshAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Mode update failed");
+    }
+  }
+
+  async function handleToggleAuto() {
+    if (!status) return;
+    try {
+      const next = await client.updateSettings({ automatic_reading: !status.automatic_reading });
+      setStatus(next);
+      await refreshAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to toggle automatic playback");
+    }
   }
 
   if (isOverlayOnly) {
@@ -298,11 +374,42 @@ export function App({
                 {NAV_GROUPS.flatMap((g) => g.items).find((i) => i.id === screen)?.label}
               </h1>
               <p className="phone-subtitle">
-                Local-first speech infrastructure · Loopback gateway{" "}
-                <span className="phone-mono">{endpoint}</span>
+                Local-first speech infrastructure ·{" "}
+                <span className="phone-mono">{endpoint}</span> ·{" "}
+                <span className="phone-mono" data-phone-role="mode-indicator">
+                  MODE: {(status?.listening_mode ?? "manual").toUpperCase()}
+                </span>
               </p>
             </div>
-            <div style={{ display: "flex", gap: 8 }}>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+              <button
+                type="button"
+                className={`phone-btn ${status?.muted ? "phone-btn-muted-active" : ""}`}
+                onClick={() => void handleToggleMute()}
+                aria-pressed={Boolean(status?.muted)}
+                data-phone-role="master-mute"
+              >
+                {status?.muted ? <VolumeX size={14} /> : <Volume2 size={14} />}
+                <span>{status?.muted ? "MASTER MUTED" : "Master Mute"}</span>
+              </button>
+              <button
+                type="button"
+                className="phone-btn phone-btn-danger"
+                onClick={() => void handleStopAndClear()}
+                data-phone-role="stop-and-clear"
+              >
+                <Square size={12} />
+                <span>Stop &amp; Clear ({status?.queue_depth ?? 0})</span>
+              </button>
+              <button
+                type="button"
+                className={`phone-btn ${status?.automatic_reading ? "phone-btn-auto-on" : ""}`}
+                onClick={() => void handleToggleAuto()}
+                aria-pressed={Boolean(status?.automatic_reading)}
+                data-phone-role="auto-toggle"
+              >
+                <span>Auto: {status?.automatic_reading ? "ON" : "OFF"}</span>
+              </button>
               <button
                 type="button"
                 className="phone-btn"
@@ -310,7 +417,6 @@ export function App({
                 aria-label="Toggle color theme"
               >
                 {theme === "dark" ? <Sun size={14} /> : <Moon size={14} />}
-                <span>{theme === "dark" ? "Light" : "Dark"}</span>
               </button>
               <button type="button" className="phone-btn" onClick={() => void refreshAll()}>
                 Refresh
@@ -360,6 +466,77 @@ export function App({
                 </div>
               </div>
 
+              <div className="phone-card" data-phone-role="currently-speaking">
+                <div className="phone-stat-label">Currently Speaking &amp; Admission Source</div>
+                {status?.active_event ? (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                    <div className="phone-row" style={{ borderBottom: "none", padding: 0 }}>
+                      <div>
+                        <div style={{ fontWeight: 600 }}>
+                          {status.active_event.source_id}
+                          {status.active_event.agent_id ? ` · ${status.active_event.agent_id}` : ""}
+                        </div>
+                        <div className="phone-mono" style={{ color: "var(--phone-text-secondary)" }}>
+                          session: {status.active_event.session_id ?? "none"} · voice:{" "}
+                          {status.active_event.voice_profile_id} · class:{" "}
+                          {status.active_event.classification ?? "internal"} · est:{" "}
+                          {status.active_event.estimated_duration_s ?? 0}s · reason:{" "}
+                          {status.active_event.admission_reason ?? "manual"}
+                        </div>
+                      </div>
+                      <div style={{ display: "flex", gap: 6 }}>
+                        <button
+                          type="button"
+                          className="phone-btn"
+                          onClick={() =>
+                            void handleControl(status.playback_state === "paused" ? "resume" : "pause")
+                          }
+                        >
+                          <Pause size={13} />
+                          <span>{status.playback_state === "paused" ? "Resume" : "Pause"}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="phone-btn"
+                          onClick={() => void handleControl("skip")}
+                        >
+                          <SkipForward size={13} />
+                          <span>Skip</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="phone-btn phone-btn-danger"
+                          onClick={() => void handleControl("stop")}
+                        >
+                          <Square size={12} />
+                          <span>Stop</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="phone-btn"
+                          onClick={() =>
+                            void client
+                              .muteSource(status.active_event!.source_id, true)
+                              .then(setStatus)
+                          }
+                        >
+                          <VolumeX size={13} />
+                          <span>Mute Source</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="phone-subtitle">
+                    Silent · Mode: <strong>{(status?.listening_mode ?? "manual").toUpperCase()}</strong>{" "}
+                    · Suppressed events: {status?.diagnostics.events_suppressed ?? 0} ·{" "}
+                    {status?.muted
+                      ? "MASTER MUTE ACTIVE (no backlog accumulating)"
+                      : "Silence by default until explicit playback or subscribed session."}
+                  </div>
+                )}
+              </div>
+
               <div className="phone-card">
                 <div className="phone-stat-label">Quick Local Speech Test (Offline Kokoro-82M)</div>
                 <div style={{ display: "flex", gap: 8 }}>
@@ -396,6 +573,144 @@ export function App({
                 </div>
               </div>
             </>
+          )}
+
+          {screen === "modes" && (
+            <div className="phone-card">
+              <div className="phone-stat-label">
+                Operator Listening Mode (Always Starts in Manual Mode)
+              </div>
+              {LISTENING_MODE_META.map((m) => {
+                const active = (status?.listening_mode ?? "manual") === m.id;
+                return (
+                  <div className="phone-row" key={m.id}>
+                    <div>
+                      <div style={{ fontWeight: 600 }}>
+                        {m.label}{" "}
+                        {active && (
+                          <span className="phone-mono" style={{ color: "var(--phone-accent)" }}>
+                            [ACTIVE]
+                          </span>
+                        )}
+                      </div>
+                      <div className="phone-subtitle">{m.desc}</div>
+                      {m.caution && (
+                        <div className="phone-mono" style={{ color: "var(--phone-warning)" }}>
+                          {m.caution}
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      className={`phone-btn ${active ? "phone-btn-primary" : ""}`}
+                      onClick={() => void handleSetMode(m.id)}
+                    >
+                      {active ? "Active" : "Select"}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {screen === "sessions" && (
+            <div className="phone-card">
+              <div className="phone-stat-label">
+                Discovered Agent Sessions (Explicit Opt-In Subscription Required)
+              </div>
+              {!sessions || sessions.sessions.length === 0 ? (
+                <div className="phone-subtitle" style={{ padding: "8px 0" }}>
+                  No agent sessions observed yet. Incoming hooks from Codex or Claude Code appear
+                  here safely suppressed until you click Focus or Subscribe.
+                </div>
+              ) : (
+                sessions.sessions.map((ses) => (
+                  <div className="phone-row" key={ses.session_id}>
+                    <div>
+                      <div style={{ fontWeight: 600 }}>
+                        <span className="phone-mono">{ses.session_id}</span> · {ses.source_id}
+                        {ses.focused && (
+                          <span className="phone-mono" style={{ color: "var(--phone-accent)" }}>
+                            {" "}
+                            [FOCUSED]
+                          </span>
+                        )}
+                        {ses.subscribed && !ses.focused && (
+                          <span className="phone-mono" style={{ color: "var(--phone-success)" }}>
+                            {" "}
+                            [SUBSCRIBED]
+                          </span>
+                        )}
+                        {ses.muted && (
+                          <span className="phone-mono" style={{ color: "var(--phone-error)" }}>
+                            {" "}
+                            [MUTED]
+                          </span>
+                        )}
+                      </div>
+                      <div className="phone-mono" style={{ color: "var(--phone-text-secondary)" }}>
+                        seen:{ses.events_seen} · admitted:{ses.events_admitted} · suppressed:
+                        {ses.events_suppressed}
+                        {ses.last_suppression_reason ? ` (${ses.last_suppression_reason})` : ""}
+                        {ses.agentops_linked ? " · AgentOps linked" : ""}
+                      </div>
+                    </div>
+                    <div style={{ display: "flex", gap: 6 }}>
+                      <button
+                        type="button"
+                        className="phone-btn phone-btn-primary"
+                        onClick={() => void client.focusSession(ses.session_id).then(refreshAll)}
+                      >
+                        Focus
+                      </button>
+                      <button
+                        type="button"
+                        className="phone-btn"
+                        onClick={() =>
+                          void (ses.subscribed
+                            ? client.unsubscribeSession(ses.session_id)
+                            : client.subscribeSession(ses.session_id)
+                          ).then(refreshAll)
+                        }
+                      >
+                        {ses.subscribed ? "Unsubscribe" : "Subscribe"}
+                      </button>
+                      <button
+                        type="button"
+                        className="phone-btn phone-btn-danger"
+                        onClick={() =>
+                          void client.muteSession(ses.session_id, !ses.muted).then(refreshAll)
+                        }
+                      >
+                        {ses.muted ? "Unmute" : "Mute"}
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+              {sessions && sessions.agentops_active_sessions.length > 0 && (
+                <div style={{ marginTop: 12 }}>
+                  <div className="phone-stat-label">AgentOps Active Sessions (Read-Only)</div>
+                  {sessions.agentops_active_sessions.map((a) => (
+                    <div className="phone-row" key={a.session_id}>
+                      <div>
+                        <div className="phone-mono">{a.session_id}</div>
+                        <div className="phone-subtitle">
+                          {a.title} ({a.harness})
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="phone-btn"
+                        onClick={() => void client.focusSession(a.session_id).then(refreshAll)}
+                      >
+                        Focus in PHŌNĒ
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           )}
 
           {screen === "applications" && (

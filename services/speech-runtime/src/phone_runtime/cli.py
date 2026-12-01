@@ -115,11 +115,34 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("pause", help="Pause current speech")
     sub.add_parser("resume", help="Resume paused speech")
-    sub.add_parser("stop", help="Stop speech immediately")
+    p_stop = sub.add_parser("stop", help="Stop speech immediately")
+    p_stop.add_argument(
+        "--clear",
+        action="store_true",
+        help="Stop active speech AND clear all pending queued items",
+    )
     sub.add_parser("skip", help="Skip current utterance")
 
-    p_mute = sub.add_parser("mute", help="Mute or unmute playback")
+    p_mute = sub.add_parser("mute", help="Master mute playback and suppress automatic speech")
     p_mute.add_argument("--off", action="store_true", help="Unmute instead of muting")
+    sub.add_parser("unmute", help="Unmute master playback")
+
+    p_mode = sub.add_parser("mode", help="Set operator listening mode")
+    p_mode.add_argument(
+        "listening_mode",
+        choices=["manual", "focused", "subscribed", "notifications", "broadcast"],
+    )
+    p_mode.add_argument("--session", default=None, help="Session ID to focus (for focused mode)")
+
+    sub.add_parser("sessions", help="List known and AgentOps-linked sessions")
+    p_sub = sub.add_parser("subscribe", help="Subscribe a session for automatic playback")
+    p_sub.add_argument("session_id")
+    p_unsub = sub.add_parser("unsubscribe", help="Unsubscribe a session")
+    p_unsub.add_argument("session_id")
+    p_focus = sub.add_parser("focus", help="Focus automatic playback exclusively on one session")
+    p_focus.add_argument("session_id")
+
+    sub.add_parser("shutdown", help="Emergency shutdown of the PHŌNĒ local speech runtime")
 
     sub.add_parser("voices", help="List available voices and profiles")
 
@@ -203,9 +226,7 @@ def main(argv: list[str] | None = None) -> int:
                 else:
                     ev = adapt_ecosystem_event(payload)
                 if ev is not None:
-                    results.append(
-                        _request(cfg, "POST", "/v1/speak", json_body=ev.model_dump(mode="json"))
-                    )
+                    results.append(_request(cfg, "POST", "/v1/speak", json_body=ev.model_dump(mode="json")))
         except (httpx.ConnectError, httpx.TimeoutException, json.JSONDecodeError, ValueError):
             if args.hook_safe:
                 return 0
@@ -287,7 +308,12 @@ def main(argv: list[str] | None = None) -> int:
         _print_result(_request(cfg, "POST", "/v1/speak", json_body=payload), args.as_json)
         return 0
 
-    if args.command in {"pause", "resume", "stop", "skip"}:
+    if args.command == "stop":
+        path = "/v1/playback/stop-and-clear" if getattr(args, "clear", False) else "/v1/playback/stop"
+        _print_result(_request(cfg, "POST", path), args.as_json)
+        return 0
+
+    if args.command in {"pause", "resume", "skip"}:
         _print_result(_request(cfg, "POST", f"/v1/playback/{args.command}"), args.as_json)
         return 0
 
@@ -296,6 +322,39 @@ def main(argv: list[str] | None = None) -> int:
             _request(cfg, "POST", "/v1/playback/settings", json_body={"muted": not args.off}),
             args.as_json,
         )
+        return 0
+
+    if args.command == "unmute":
+        _print_result(
+            _request(cfg, "POST", "/v1/playback/settings", json_body={"muted": False}), args.as_json
+        )
+        return 0
+
+    if args.command == "mode":
+        body: dict[str, Any] = {"listening_mode": args.listening_mode}
+        if args.session:
+            body["focused_session_id"] = args.session
+        _print_result(_request(cfg, "POST", "/v1/mode", json_body=body), args.as_json)
+        return 0
+
+    if args.command == "sessions":
+        _print_result(_request(cfg, "GET", "/v1/sessions"), args.as_json)
+        return 0
+
+    if args.command == "subscribe":
+        _print_result(_request(cfg, "POST", f"/v1/sessions/{args.session_id}/subscribe"), args.as_json)
+        return 0
+
+    if args.command == "unsubscribe":
+        _print_result(_request(cfg, "POST", f"/v1/sessions/{args.session_id}/unsubscribe"), args.as_json)
+        return 0
+
+    if args.command == "focus":
+        _print_result(_request(cfg, "POST", f"/v1/sessions/{args.session_id}/focus"), args.as_json)
+        return 0
+
+    if args.command == "shutdown":
+        _print_result(_request(cfg, "POST", "/v1/runtime/shutdown"), args.as_json)
         return 0
 
     if args.command in {"voices", "models", "queue", "status"}:
