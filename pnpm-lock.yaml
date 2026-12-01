@@ -192,6 +192,16 @@ importers:
         specifier: ^3.2.4
         version: 3.2.7(jsdom@26.1.0)
 
+  apps/browser-extension:
+    dependencies:
+      '@ajdigital/phone-event-contracts':
+        specifier: workspace:*
+        version: link:../../packages/event-contracts
+    devDependencies:
+      jsdom:
+        specifier: ^26.1.0
+        version: 26.1.0
+
   apps/desktop:
     dependencies:
       '@ajdigital/phone-design-tokens':
