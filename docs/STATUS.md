@@ -24,10 +24,12 @@
 | `ajphone` CLI & Unified `ajphone check` Gate | **Verified** | `cli.py` + `scripts/ajphone.ps1`; full 5-stage `ajphone check` passes cleanly. |
 | Desktop Control Center & Floating Overlay UI | **Tested** | `apps/desktop/` builds cleanly (`1.04 s`, 76.77 kB gzip), 2/2 Vitest semantic overlay tests pass; live interactive browser rendering unverified in headless agent shell. |
 | Native Tauri 2 Windows Shell (Tray, Native Hotkeys, `WS_EX_NOACTIVATE` Overlay) | **Tested** | `apps/desktop/src-tauri` compiled (`rustc 1.100.1`, Tauri `2.13.0`, `16.92 MB` exe, `3/3` Rust tests pass); interactive desktop session validation pending. |
-| Android Companion Prototype (React Native + Expo + `sherpa-onnx`) | **Proposed** | Mobile Amendment Phase 3–4 (after cross-device contracts). |
+| Android On-Device `sherpa-onnx` Kokoro APK Build | **Blocked** | Blocked on installing Android SDK/NDK + JDK (`java`, `adb`, `ANDROID_HOME` absent on host) or running EAS cloud dev build; Expo manifest & TypeScript mobile core verified (`apps/mobile`). |
 | iOS Companion & Mobile Production Packaging | **Deferred** | Mobile Amendment Phase 5–8. |
 | Chromium Browser Extension & Native Messaging | **Deferred** | Phase 4. |
-| Local MCP Server & JS/Python SDKs | **Deferred** | Phase 5 (`openapi.json` ready as contract seed). |
+| JavaScript / TypeScript SDK (`packages/sdk-js`) | **Verified** | `@ajdigital/phone-sdk` typed `PhoneClient`, encrypted-endpoint enforcement, full REST + device pairing/claim APIs (`3/3` Vitest tests). |
+| Mobile Companion Core & Expo Dev Build Config (`apps/mobile`) | **Tested** | All 3 operating modes (Standalone Kokoro/OS TTS fallback, Desktop Companion with claim dedup, Privacy-Minimal Push + DND + Media3/AVFoundation remote controls) tested (`4/4` Vitest tests); native Android APK build awaits Android SDK/JDK (`ANDROID_HOME` absent on host). |
+| Local MCP Server & Python SDK | **Deferred** | Phase 5 (`openapi.json` ready as contract seed). |
 | Codex / Claude Code / Antigravity Adapters | **Deferred** | Phase 6 (`docs/research/INTEGRATIONS_FEASIBILITY.md` complete). |
 | Hex Cooperative Coordinator | **Deferred** | Phase 7 (`docs/research/HEX_INTEGRATION_FEASIBILITY.md` complete). |
 | Windows Installer & Auto-Updater | **Deferred** | Phase 8. |
