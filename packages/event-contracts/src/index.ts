@@ -53,6 +53,71 @@ export const OVERLAY_STATES = [
   "hex_recording",
 ] as const;
 
+export const DELIVERY_POLICIES = [
+  "desktop_only",
+  "mobile_only",
+  "preferred_device",
+  "all_authorized",
+  "critical_only",
+  "do_not_disturb",
+] as const;
+
+export const DEVICE_PLATFORMS = [
+  "windows",
+  "macos",
+  "linux",
+  "web",
+  "android",
+  "ios",
+] as const;
+
+export const DEVICE_FORM_FACTORS = ["desktop", "mobile", "browser"] as const;
+export const OPERATING_MODES = ["standalone", "desktop_companion", "ecosystem"] as const;
+export const PUSH_PROVIDERS = ["none", "apns", "fcm"] as const;
+
+export const RoutingDirectiveSchema = z
+  .object({
+    delivery_policy: z.enum(DELIVERY_POLICIES).default("preferred_device"),
+    target_device_id: z.string().max(64).nullable().optional(),
+    origin_device_id: z.string().max(64).nullable().optional(),
+    dedup_key: z.string().max(128).nullable().optional(),
+  })
+  .strict();
+
+export const DeviceCapabilitiesSchema = z
+  .object({
+    local_tts: z.boolean().default(true),
+    kokoro_onnx: z.boolean().default(false),
+    sherpa_onnx: z.boolean().default(false),
+    os_tts_fallback: z.boolean().default(true),
+    background_audio: z.boolean().default(false),
+    bluetooth_audio: z.boolean().default(true),
+    lock_screen_controls: z.boolean().default(false),
+    push_notifications: z.boolean().default(false),
+    speech_to_text: z.boolean().default(false),
+  })
+  .strict();
+
+export const DeviceRegistrationSchema = z
+  .object({
+    schema_version: z.literal(SCHEMA_VERSION),
+    device_id: z
+      .string()
+      .min(2)
+      .max(64)
+      .regex(/^[a-z0-9._-]+$/),
+    display_name: z.string().min(1).max(80),
+    platform: z.enum(DEVICE_PLATFORMS),
+    form_factor: z.enum(DEVICE_FORM_FACTORS),
+    operating_mode: z.enum(OPERATING_MODES).default("desktop_companion"),
+    preferred: z.boolean().default(false),
+    do_not_disturb: z.boolean().default(false),
+    online: z.boolean().default(true),
+    push_provider: z.enum(PUSH_PROVIDERS).default("none"),
+    capabilities: DeviceCapabilitiesSchema.default({}),
+  })
+  .strict();
+
 export const SpeechEventSchema = z
   .object({
     schema_version: z.literal(SCHEMA_VERSION),
@@ -73,11 +138,17 @@ export const SpeechEventSchema = z
     interrupt_policy: z.enum(INTERRUPT_POLICIES).default("none"),
     created_at: z.string().datetime().nullable().optional(),
     expires_at: z.string().datetime().nullable().optional(),
+    routing: RoutingDirectiveSchema.nullable().optional(),
     metadata: z.record(z.string(), z.unknown()).default({}),
   })
   .strict();
 
 export type SpeechEvent = z.infer<typeof SpeechEventSchema>;
+export type RoutingDirective = z.infer<typeof RoutingDirectiveSchema>;
+export type DeviceRegistration = z.infer<typeof DeviceRegistrationSchema>;
+export type DeliveryPolicy = (typeof DELIVERY_POLICIES)[number];
+export type DevicePlatform = (typeof DEVICE_PLATFORMS)[number];
+export type DeviceFormFactor = (typeof DEVICE_FORM_FACTORS)[number];
 export type EventType = (typeof EVENT_TYPES)[number];
 export type Priority = (typeof PRIORITIES)[number];
 export type ReadingMode = (typeof READING_MODES)[number];
@@ -153,4 +224,8 @@ export interface AdapterRecord {
 
 export function validateSpeechEvent(input: unknown) {
   return SpeechEventSchema.safeParse(input);
+}
+
+export function validateDeviceRegistration(input: unknown) {
+  return DeviceRegistrationSchema.safeParse(input);
 }

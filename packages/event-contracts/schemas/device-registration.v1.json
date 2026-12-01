@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ajdigital.dev/schemas/phone/device-registration.v1.json",
+  "title": "PHŌNĒ Device Registration v1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "device_id", "display_name", "platform", "form_factor"],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "device_id": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9._-]+$"
+    },
+    "display_name": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "platform": {
+      "type": "string",
+      "enum": ["windows", "macos", "linux", "web", "android", "ios"]
+    },
+    "form_factor": {
+      "type": "string",
+      "enum": ["desktop", "mobile", "browser"]
+    },
+    "operating_mode": {
+      "type": "string",
+      "enum": ["standalone", "desktop_companion", "ecosystem"],
+      "default": "desktop_companion"
+    },
+    "preferred": { "type": "boolean", "default": false },
+    "do_not_disturb": { "type": "boolean", "default": false },
+    "online": { "type": "boolean", "default": true },
+    "push_provider": {
+      "type": "string",
+      "enum": ["none", "apns", "fcm"],
+      "default": "none"
+    },
+    "capabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "local_tts": { "type": "boolean", "default": true },
+        "kokoro_onnx": { "type": "boolean", "default": false },
+        "sherpa_onnx": { "type": "boolean", "default": false },
+        "os_tts_fallback": { "type": "boolean", "default": true },
+        "background_audio": { "type": "boolean", "default": false },
+        "bluetooth_audio": { "type": "boolean", "default": true },
+        "lock_screen_controls": { "type": "boolean", "default": false },
+        "push_notifications": { "type": "boolean", "default": false },
+        "speech_to_text": { "type": "boolean", "default": false }
+      }
+    }
+  }
+}

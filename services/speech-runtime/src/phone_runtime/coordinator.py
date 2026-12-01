@@ -22,6 +22,7 @@ from phone_runtime.contracts import (
     StatusSnapshot,
     VoiceProfile,
 )
+from phone_runtime.devices import CrossDeviceRouter, DeviceRegistry, build_minimal_push_payload
 from phone_runtime.engine import SpeechEngine, SynthesisOutput
 from phone_runtime.filter import filter_speech_text
 from phone_runtime.models import ModelManager
@@ -185,6 +186,8 @@ class SpeechCoordinator:
         self.audio = audio
         self.model_manager = model_manager
         self.policy = policy
+        self.devices = DeviceRegistry(policy)
+        self.router = CrossDeviceRouter(self.devices)
         self.queue = PrioritySpeechQueue(
             max_size=config.max_queue_size,
             dedup_window_seconds=config.dedup_window_seconds,
@@ -289,6 +292,32 @@ class SpeechCoordinator:
                 reason=filtered.reason,
             )
 
+        decision = self.router.route(event, filtered.cleaned_text)
+        if decision.suppressed_reason is not None:
+            return SpeakResponse(
+                request_id=request_id,
+                event_id=event.event_id,
+                status="filtered",
+                reason=decision.suppressed_reason,
+                routed_devices=list(decision.target_devices),
+            )
+        if not decision.play_locally:
+            push = build_minimal_push_payload(event)
+            self._broadcast(
+                "device.route",
+                {
+                    "event_id": event.event_id,
+                    "target_devices": list(decision.target_devices),
+                    "push_envelope": push.model_dump(),
+                },
+            )
+            return SpeakResponse(
+                request_id=request_id,
+                event_id=event.event_id,
+                status="routed_remote",
+                routed_devices=list(decision.target_devices),
+            )
+
         profile = self._resolve_profile(event)
         with self._state_lock:
             if event.interrupt_policy == "clear_queue":
@@ -316,6 +345,7 @@ class SpeechCoordinator:
             event_id=event.event_id,
             status=outcome,  # type: ignore[arg-type]
             queue_position=pos,
+            routed_devices=list(decision.target_devices),
         )
 
     def synthesize_only(
