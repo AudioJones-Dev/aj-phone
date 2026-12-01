@@ -44,7 +44,7 @@ if ($Command -eq "check") {
   $CargoBin = Join-Path $env:USERPROFILE ".cargo\bin"
   if (Test-Path $CargoBin) { $env:Path = "$CargoBin;$env:Path" }
   if ((Test-Path $TauriDir) -and (Get-Command cargo -ErrorAction SilentlyContinue)) {
-    Write-Host "=== [6/6] Rust Tauri 2 native desktop shell (cargo test & check) ==="
+    Write-Host "=== [6/7] Rust Tauri 2 native desktop shell (cargo test & check) ==="
     Push-Location $TauriDir
     try {
       cargo test
@@ -53,7 +53,21 @@ if ($Command -eq "check") {
       Pop-Location
     }
   } else {
-    Write-Host "=== [6/6] Rust Tauri 2 check skipped (cargo not found) ==="
+    Write-Host "=== [6/7] Rust Tauri 2 check skipped (cargo not found) ==="
+  }
+
+  $PySdkDir = Join-Path $RepoRoot "packages\sdk-python"
+  if (Test-Path $PySdkDir) {
+    Write-Host "=== [7/7] Python SDK (ajphone) lint & tests ==="
+    Push-Location $PySdkDir
+    try {
+      uv run --extra dev ruff check src tests
+      if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      uv run --extra dev pytest -v
+      if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    } finally {
+      Pop-Location
+    }
   }
   Write-Host "=== ajphone check PASSED ==="
   exit 0
