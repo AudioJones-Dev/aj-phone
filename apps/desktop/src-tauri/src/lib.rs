@@ -40,8 +40,8 @@ fn trigger_selected_text_read() -> Result<(), String> {
 
 fn focus_main_window(app: &AppHandle) {
     if let Some(win) = app.get_webview_window("main") {
-        let _ = win.show();
         let _ = win.unminimize();
+        let _ = win.show();
         let _ = win.set_focus();
     }
 }
@@ -170,6 +170,11 @@ pub fn run() {
         .setup(|app| {
             setup_tray(app)?;
             setup_shortcuts(app);
+            if let Some(main_win) = app.get_webview_window("main") {
+                let _ = main_win.center();
+                let _ = main_win.show();
+                let _ = main_win.set_focus();
+            }
             #[cfg(windows)]
             if let Some(overlay) = app.get_webview_window("overlay") {
                 if let Ok(hwnd) = overlay.hwnd() {

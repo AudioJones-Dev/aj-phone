@@ -26,7 +26,11 @@ $DebugExe = Join-Path $RepoRoot "apps\desktop\src-tauri\target\debug\aj-phone-de
 $StartMenuLink = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\PHONE.lnk"
 
 function Stop-PhoneProcesses {
-    Get-Process -Name "aj-phone-desktop" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    $procs = Get-Process -Name "aj-phone-desktop" -ErrorAction SilentlyContinue
+    if ($procs) {
+        $procs | Stop-Process -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Milliseconds 600
+    }
 }
 
 function Show-Status {
