@@ -1,0 +1,49 @@
+{
+  "expo": {
+    "name": "PHŌNĒ",
+    "slug": "aj-phone-mobile",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "scheme": "ajphone",
+    "android": {
+      "package": "com.ajdigital.phone.mobile",
+      "permissions": [
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.BLUETOOTH_CONNECT",
+        "android.permission.WAKE_LOCK"
+      ],
+      "intentFilters": [
+        {
+          "action": "android.intent.action.SEND",
+          "category": ["android.intent.category.DEFAULT"],
+          "data": [{ "mimeType": "text/plain" }]
+        },
+        {
+          "action": "android.intent.action.PROCESS_TEXT",
+          "category": ["android.intent.category.DEFAULT"],
+          "data": [{ "mimeType": "text/plain" }]
+        }
+      ]
+    },
+    "ios": {
+      "bundleIdentifier": "com.ajdigital.phone.mobile",
+      "supportsTablet": true,
+      "infoPlist": {
+        "UIBackgroundModes": ["audio"],
+        "NSMicrophoneUsageDescription": "Optional speech-to-text input when explicitly initiated by the user."
+      }
+    },
+    "extra": {
+      "phoneArchitecture": {
+        "primaryLocalEngine": "sherpa-onnx-kokoro-82m",
+        "fallbackEngine": "native-os-tts",
+        "androidAudioSession": "androidx.media3.session.MediaSessionService",
+        "iosAudioSession": "AVFoundation/MPNowPlayingInfoCenter",
+        "retainTranscriptsByDefault": false
+      }
+    }
+  }
+}
