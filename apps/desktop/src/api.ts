@@ -1,4 +1,18 @@
-import type { AdapterRecord, QueueItemSummary, StatusSnapshot, VoiceProfile } from "@ajdigital/phone-event-contracts";
+import type {
+  AdapterRecord,
+  ListeningMode,
+  QueueItemSummary,
+  SessionRecord,
+  StatusSnapshot,
+  VoiceProfile,
+} from "@ajdigital/phone-event-contracts";
+
+export interface SessionsPayload {
+  listening_mode: ListeningMode;
+  focused_session_id: string | null;
+  sessions: SessionRecord[];
+  agentops_active_sessions: { session_id: string; state: string; title: string; harness: string }[];
+}
 
 export interface GatewayConfig {
   endpoint: string;
@@ -114,6 +128,60 @@ export class PhoneGatewayClient {
     return this.request<StatusSnapshot>(`/v1/playback/${action}`, { method: "POST" });
   }
 
+  stopAndClear(): Promise<{ cleared: number; status: StatusSnapshot }> {
+    return this.request("/v1/playback/stop-and-clear", { method: "POST" });
+  }
+
+  setMode(
+    listening_mode: ListeningMode,
+    options?: { automatic_reading?: boolean; focused_session_id?: string | null },
+  ): Promise<StatusSnapshot> {
+    return this.request<StatusSnapshot>("/v1/mode", {
+      method: "POST",
+      body: JSON.stringify({ listening_mode, ...(options ?? {}) }),
+    });
+  }
+
+  getSessions(): Promise<SessionsPayload> {
+    return this.request<SessionsPayload>("/v1/sessions");
+  }
+
+  subscribeSession(sessionId: string): Promise<StatusSnapshot> {
+    return this.request<StatusSnapshot>(`/v1/sessions/${encodeURIComponent(sessionId)}/subscribe`, {
+      method: "POST",
+    });
+  }
+
+  unsubscribeSession(sessionId: string): Promise<StatusSnapshot> {
+    return this.request<StatusSnapshot>(`/v1/sessions/${encodeURIComponent(sessionId)}/unsubscribe`, {
+      method: "POST",
+    });
+  }
+
+  focusSession(sessionId: string): Promise<StatusSnapshot> {
+    return this.request<StatusSnapshot>(`/v1/sessions/${encodeURIComponent(sessionId)}/focus`, {
+      method: "POST",
+    });
+  }
+
+  muteSession(sessionId: string, muted = true): Promise<StatusSnapshot> {
+    return this.request<StatusSnapshot>(
+      `/v1/sessions/${encodeURIComponent(sessionId)}/mute?muted=${muted ? "true" : "false"}`,
+      { method: "POST" },
+    );
+  }
+
+  muteSource(sourceId: string, muted = true): Promise<StatusSnapshot> {
+    return this.request<StatusSnapshot>(
+      `/v1/sources/${encodeURIComponent(sourceId)}/mute?muted=${muted ? "true" : "false"}`,
+      { method: "POST" },
+    );
+  }
+
+  shutdownRuntime(): Promise<{ shutting_down: boolean }> {
+    return this.request("/v1/runtime/shutdown", { method: "POST" });
+  }
+
   updateSettings(patch: {
     muted?: boolean;
     volume?: number;
@@ -121,6 +189,7 @@ export class PhoneGatewayClient {
     voice_profile_id?: string;
     output_device?: string;
     automatic_reading?: boolean;
+    listening_mode?: ListeningMode;
   }): Promise<StatusSnapshot> {
     return this.request<StatusSnapshot>("/v1/playback/settings", {
       method: "POST",

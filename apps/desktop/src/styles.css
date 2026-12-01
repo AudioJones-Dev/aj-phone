@@ -347,3 +347,16 @@ body,
 .phone-overlay-btn-stop {
   color: #ff4545;
 }
+
+.phone-btn-muted-active {
+  background: var(--phone-error);
+  color: #ffffff;
+  border-color: var(--phone-error);
+  font-weight: 700;
+}
+
+.phone-btn-auto-on {
+  border-color: var(--phone-success);
+  color: var(--phone-success);
+  font-weight: 600;
+}

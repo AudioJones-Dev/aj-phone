@@ -24,11 +24,12 @@ Push-Location apps\desktop\src-tauri
 cargo build --release
 Pop-Location
 
-# 2. Install per-user desktop shell + Start Menu shortcut
+# 2. Install per-user desktop shell, Start Menu shortcut (PHONE.lnk), and CLI shim (%LOCALAPPDATA%\AJDigital\PHONE\bin\ajphone.cmd added to user PATH)
 powershell -ExecutionPolicy Bypass -File .\packaging\windows\install-windows.ps1 -Action Install
 
-# 3. Start local speech runtime (auto-verifies Kokoro-82M SHA-256 weights in %LOCALAPPDATA%\aj-phone\models)
-uv --directory services\speech-runtime run ajphone serve
+# 3. Open a fresh PowerShell window and verify CLI discovery (starts in Manual mode — silent by default)
+ajphone --help
+ajphone serve
 ```
 
 ### Option B — Inno Setup 6 Single-File `.exe` Installer Candidate

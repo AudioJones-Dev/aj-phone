@@ -3,20 +3,25 @@ from __future__ import annotations
 import asyncio
 import ctypes
 import ctypes.wintypes as wt
+import gc
 import os
 import threading
 import uuid
+from pathlib import Path
 from typing import Any
 
 from phone_runtime import __version__
+from phone_runtime.admission import SpeechAdmissionController
 from phone_runtime.audio import AudioPlayer
 from phone_runtime.config import RuntimeConfig
 from phone_runtime.contracts import (
     AdapterCapabilities,
     AdapterRecord,
     DiagnosticsSnapshot,
+    ListeningMode,
     PlaybackSettingsPatch,
     QueueItemSummary,
+    SessionRecord,
     SpeakResponse,
     SpeechEvent,
     StatusSnapshot,
@@ -32,14 +37,16 @@ from phone_runtime.queue import PrioritySpeechQueue, QueuedSpeechItem
 from phone_runtime.state_machine import MachineEvent, PlaybackMachineState, step
 
 
-def _current_rss_mb() -> float | None:
+def _process_metrics() -> tuple[float | None, float | None, int | None, int]:
+    thread_count = threading.active_count()
     if os.name != "nt":
-        return None
+        return None, None, None, thread_count
     try:
         k32 = ctypes.windll.kernel32
         psapi = ctypes.windll.psapi
         k32.GetCurrentProcess.restype = wt.HANDLE
         psapi.GetProcessMemoryInfo.argtypes = [wt.HANDLE, ctypes.c_void_p, wt.DWORD]
+        k32.GetProcessHandleCount.argtypes = [wt.HANDLE, ctypes.POINTER(wt.DWORD)]
 
         class _PMC(ctypes.Structure):
             _fields_ = [
@@ -55,12 +62,22 @@ def _current_rss_mb() -> float | None:
                 ("PeakPagefileUsage", ctypes.c_size_t),
             ]
 
+        proc = k32.GetCurrentProcess()
         p = _PMC()
         p.cb = ctypes.sizeof(_PMC)
-        psapi.GetProcessMemoryInfo(k32.GetCurrentProcess(), ctypes.byref(p), p.cb)
-        return round(p.WorkingSetSize / (1024.0 * 1024.0), 2)
+        psapi.GetProcessMemoryInfo(proc, ctypes.byref(p), p.cb)
+        hcount = wt.DWORD(0)
+        k32.GetProcessHandleCount(proc, ctypes.byref(hcount))
+        rss_mb = round(p.WorkingSetSize / (1024.0 * 1024.0), 2)
+        priv_mb = round(p.PagefileUsage / (1024.0 * 1024.0), 2)
+        return rss_mb, priv_mb, int(hcount.value), thread_count
     except Exception:
-        return None
+        return None, None, None, thread_count
+
+
+def _default_agentops_db() -> Path | None:
+    candidate = Path.home() / "AgentOps" / "data" / "registry.sqlite"
+    return candidate if candidate.exists() else None
 
 
 DEFAULT_VOICE_PROFILES: dict[str, VoiceProfile] = {
@@ -191,15 +208,22 @@ class SpeechCoordinator:
         self.hex_coordinator = hex_coordinator or HexCooperativeCoordinator(mode="cooperative")
         self.devices = DeviceRegistry(policy)
         self.router = CrossDeviceRouter(self.devices)
+        self.admission = SpeechAdmissionController(
+            per_session_rate_limit_per_minute=config.per_session_rate_limit_per_minute,
+            agentops_db_path=_default_agentops_db(),
+        )
         self.queue = PrioritySpeechQueue(
             max_size=config.max_queue_size,
             dedup_window_seconds=config.dedup_window_seconds,
+            max_text_bytes=config.max_queued_text_bytes,
+            max_estimated_duration_seconds=config.max_queued_duration_seconds,
         )
         self.voice_profiles: dict[str, VoiceProfile] = dict(DEFAULT_VOICE_PROFILES)
         self.active_voice_profile: str = "default"
         self.volume: float = 0.9
         self.speed: float = 1.0
-        self.automatic_reading: bool = True
+        # Silence by default (INCIDENT-001 WP-003/WP-004)
+        self.automatic_reading: bool = False
 
         self._state = PlaybackMachineState()
         self._active_item: QueuedSpeechItem | None = None
@@ -300,12 +324,20 @@ class SpeechCoordinator:
         request_id = f"req_{uuid.uuid4().hex[:12]}"
         self.policy.authorize_event(token_policy, event)
 
-        if event.playback_mode == "automatic" and not self.automatic_reading:
+        with self._state_lock:
+            master_muted = self._state.muted
+            decision_adm = self.admission.evaluate(event, master_muted=master_muted)
+            self.automatic_reading = self.admission.automatic_reading
+
+        if not decision_adm.admitted:
+            self._broadcast(
+                "admission.suppressed", {"event_id": event.event_id, "reason": decision_adm.reason}
+            )
             return SpeakResponse(
                 request_id=request_id,
                 event_id=event.event_id,
                 status="filtered",
-                reason="automatic_reading_disabled",
+                reason=decision_adm.reason,
             )
 
         mode = event.reading_mode or "conversational"
@@ -323,7 +355,22 @@ class SpeechCoordinator:
                 reason=filtered.reason,
             )
 
-        decision = self.router.route(event, filtered.cleaned_text)
+        # Bound ordinary automatic response length (~60 s) without ever silently truncating
+        # consequential approval messages (INCIDENT-001 WP-008).
+        cleaned_text = filtered.cleaned_text
+        chunks = filtered.chunks
+        if (
+            event.playback_mode == "automatic"
+            and event.event_type != "agent.approval_required"
+            and len(cleaned_text) > self.config.max_auto_text_chars
+        ):
+            trimmed = cleaned_text[: self.config.max_auto_text_chars].rsplit(" ", 1)[0].rstrip(" ,;:")
+            cleaned_text = f"{trimmed}. Response truncated for speech length limit."
+            from phone_runtime.filter import chunk_sentences
+
+            chunks = tuple(chunk_sentences(cleaned_text))
+
+        decision = self.router.route(event, cleaned_text)
         if decision.suppressed_reason is not None:
             return SpeakResponse(
                 request_id=request_id,
@@ -350,6 +397,7 @@ class SpeechCoordinator:
             )
 
         profile = self._resolve_profile(event)
+        effective_speed = round(max(0.5, min(2.0, profile.speed * self.speed)), 2)
         with self._state_lock:
             if event.interrupt_policy == "clear_queue":
                 self.queue.clear()
@@ -363,9 +411,11 @@ class SpeechCoordinator:
 
             outcome, pos = self.queue.enqueue(
                 event=event,
-                cleaned_text=filtered.cleaned_text,
-                chunks=filtered.chunks,
+                cleaned_text=cleaned_text,
+                chunks=chunks,
                 voice_profile_id=profile.id,
+                admission_reason=decision_adm.reason,
+                speed=effective_speed,
             )
 
         if outcome == "queued":
@@ -376,6 +426,7 @@ class SpeechCoordinator:
             event_id=event.event_id,
             status=outcome,  # type: ignore[arg-type]
             queue_position=pos,
+            reason=decision_adm.reason if outcome == "queued" else None,
             routed_devices=list(decision.target_devices),
         )
 
@@ -420,6 +471,96 @@ class SpeechCoordinator:
         self._broadcast("playback.stopped", {"cancel_ms": self._last_cancel_ms})
         return self.get_status()
 
+    def stop_and_clear(self) -> tuple[StatusSnapshot, int]:
+        """Emergency Stop & Clear: interrupts active audio and removes all pending items."""
+        with self._state_lock:
+            cleared = self.queue.clear()
+            self._state, _ = step(self._state, MachineEvent("stop"))
+            self._active_item = None
+        self._last_cancel_ms = self.audio.stop()
+        self._broadcast(
+            "playback.stopped_and_cleared",
+            {"cancel_ms": self._last_cancel_ms, "cleared": cleared},
+        )
+        return self.get_status(), cleared
+
+    def set_mode(
+        self,
+        mode: ListeningMode,
+        *,
+        automatic_reading: bool | None = None,
+        focused_session_id: str | None = None,
+    ) -> StatusSnapshot:
+        with self._state_lock:
+            self.admission.set_mode(
+                mode,
+                automatic_reading=automatic_reading,
+                focused_session_id=focused_session_id,
+            )
+            self.automatic_reading = self.admission.automatic_reading
+        self._broadcast("mode.changed", {"listening_mode": mode})
+        return self.get_status()
+
+    def list_sessions(self) -> dict[str, Any]:
+        with self._state_lock:
+            sessions: list[SessionRecord] = self.admission.list_sessions()
+            ao = self.admission.discover_agentops_sessions()
+        return {
+            "listening_mode": self.admission.listening_mode,
+            "focused_session_id": self.admission.focused_session_id,
+            "sessions": [s.model_dump() for s in sessions],
+            "agentops_active_sessions": ao,
+        }
+
+    def subscribe_session(self, session_id: str) -> StatusSnapshot:
+        with self._state_lock:
+            self.admission.subscribe_session(session_id)
+        self._broadcast("session.updated", {"session_id": session_id, "action": "subscribed"})
+        return self.get_status()
+
+    def unsubscribe_session(self, session_id: str) -> StatusSnapshot:
+        with self._state_lock:
+            self.admission.unsubscribe_session(session_id)
+        self._broadcast("session.updated", {"session_id": session_id, "action": "unsubscribed"})
+        return self.get_status()
+
+    def focus_session(self, session_id: str) -> StatusSnapshot:
+        with self._state_lock:
+            self.admission.focus_session(session_id)
+            self.automatic_reading = self.admission.automatic_reading
+        self._broadcast("session.updated", {"session_id": session_id, "action": "focused"})
+        return self.get_status()
+
+    def mute_session(self, session_id: str, muted: bool = True) -> StatusSnapshot:
+        with self._state_lock:
+            self.admission.mute_session(session_id, muted=muted)
+            if muted and self._active_item and self._active_item.event.session_id == session_id:
+                self._state, _ = step(self._state, MachineEvent("stop"))
+                self._active_item = None
+                self._last_cancel_ms = self.audio.stop()
+        self._broadcast("session.updated", {"session_id": session_id, "muted": muted})
+        return self.get_status()
+
+    def mute_source(self, source_id: str, muted: bool = True) -> StatusSnapshot:
+        with self._state_lock:
+            self.admission.mute_source(source_id, muted=muted)
+            if muted and self._active_item and self._active_item.event.source_id == source_id:
+                self._state, _ = step(self._state, MachineEvent("stop"))
+                self._active_item = None
+                self._last_cancel_ms = self.audio.stop()
+        self._broadcast("source.updated", {"source_id": source_id, "muted": muted})
+        return self.get_status()
+
+    def mute_agent(self, agent_id: str, muted: bool = True) -> StatusSnapshot:
+        with self._state_lock:
+            self.admission.mute_agent(agent_id, muted=muted)
+            if muted and self._active_item and self._active_item.event.agent_id == agent_id:
+                self._state, _ = step(self._state, MachineEvent("stop"))
+                self._active_item = None
+                self._last_cancel_ms = self.audio.stop()
+        self._broadcast("agent.updated", {"agent_id": agent_id, "muted": muted})
+        return self.get_status()
+
     def skip(self) -> StatusSnapshot:
         with self._state_lock:
             self._state, _ = step(self._state, MachineEvent("skip"))
@@ -441,7 +582,18 @@ class SpeechCoordinator:
             if patch.output_device is not None:
                 self.audio.set_output_device(patch.output_device)
             if patch.automatic_reading is not None:
-                self.automatic_reading = patch.automatic_reading
+                self.admission.set_automatic_reading(patch.automatic_reading)
+                self.automatic_reading = self.admission.automatic_reading
+            if patch.listening_mode is not None:
+                self.admission.set_mode(
+                    patch.listening_mode,
+                    automatic_reading=patch.automatic_reading,
+                    focused_session_id=patch.focused_session_id,
+                )
+                self.automatic_reading = self.admission.automatic_reading
+            elif patch.focused_session_id is not None:
+                self.admission.focus_session(patch.focused_session_id)
+                self.automatic_reading = self.admission.automatic_reading
             if patch.muted is True:
                 self._state, _ = step(self._state, MachineEvent("mute"))
                 self._active_item = None
@@ -483,14 +635,25 @@ class SpeechCoordinator:
 
     def get_status(self) -> StatusSnapshot:
         health = self.engine.health_check()
+        rss_mb, private_mb, handle_count, thread_count = _process_metrics()
         with self._state_lock:
             q_depth = len(self.queue)
+            q_bytes = self.queue.total_text_bytes
+            q_dur = self.queue.total_estimated_duration_seconds
             state = self._state
             active_summary = (
                 self._active_item.to_summary(allow_preview=self.config.allow_queue_text_preview)
                 if self._active_item is not None
                 else None
             )
+            mode = self.admission.listening_mode
+            focused = self.admission.focused_session_id
+            subscribed = sorted(self.admission.subscribed_sessions)
+            muted_sessions = sorted(self.admission.muted_sessions)
+            muted_sources = sorted(self.admission.muted_sources)
+            muted_agents = sorted(self.admission.muted_agents)
+            suppressed = self.admission.events_suppressed
+            auto_read = self.admission.automatic_reading
         return StatusSnapshot(
             version=__version__,
             playback_state=state.phase,
@@ -504,7 +667,13 @@ class SpeechCoordinator:
             muted=state.muted,
             volume=self.volume,
             speed=self.speed,
-            automatic_reading=self.automatic_reading,
+            automatic_reading=auto_read,
+            listening_mode=mode,
+            focused_session_id=focused,
+            subscribed_sessions=subscribed,
+            muted_sessions=muted_sessions,
+            muted_sources=muted_sources,
+            muted_agents=muted_agents,
             queue_depth=q_depth,
             active_event=active_summary,
             diagnostics=DiagnosticsSnapshot(
@@ -513,8 +682,14 @@ class SpeechCoordinator:
                 events_spoken=self._events_spoken,
                 events_dropped=self.queue.dropped_count,
                 events_deduplicated=self.queue.deduplicated_count,
+                events_suppressed=suppressed,
                 events_failed=self._events_failed,
-                rss_mb=_current_rss_mb(),
+                rss_mb=rss_mb,
+                private_mb=private_mb,
+                handle_count=handle_count,
+                thread_count=thread_count,
+                queued_text_bytes=q_bytes,
+                queued_estimated_duration_s=q_dur,
             ),
         )
 
@@ -579,9 +754,12 @@ class SpeechCoordinator:
                     played = self.audio.play_blocking(
                         synth.samples, synth.sample_rate, volume=self.volume * profile.volume
                     )
+                    # Explicitly release PCM buffer right after chunk completes or aborts (WP-008).
+                    del synth
                     if not played:
                         completed_all = False
                         break
+                gc.collect()
                 if completed_all:
                     self._events_spoken += 1
                     with self._state_lock:

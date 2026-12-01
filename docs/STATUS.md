@@ -5,7 +5,7 @@
 **Allowed Classifications:** `Proposed`, `Investigating`, `Scaffolded`, `Implemented`, `Tested`, `Verified`, `Blocked`, `Deferred`  
 **Qualification Packet:** `docs/VALIDATION_REPORT.md` · `docs/OPERATOR_TEST_CHECKLIST.md` · `docs/RELEASE_BLOCKERS.md` · `docs/LICENSING_DECISION.md` · `docs/ONTOS_COMPATIBILITY_REPORT.md` · `docs/GITHUB_RELEASE_PLAN.md` · `docs/INSTALLER_VERIFICATION_REPORT.md`
 
-> **Release Readiness Separation:** PHŌNĒ is **ready for private local workstation operational testing** (49/49 automated tests, `506.9–675.8 ms` warm end-to-end time-to-first-audible-speech, `11.12 MB` Tauri 2 release binary verified in installer sandbox), and **NOT yet eligible for public distribution** (`BLK-001` ELENCHOS, `BLK-002` GPL-3.0 G2P, `BLK-003` 12-item interactive operator sign-off, `BLK-004` GitHub `main` governance, `BLK-005` Inno Setup `.exe` build).
+> **INCIDENT-001 Status (2026-12-01):** Contained (port `7865` stopped). All automated remediations (silence-by-default Manual mode, admission policy, session subscriptions, Master Mute zero-backlog, Stop & Clear, bounded ONNX/queue soak `217.98 MB` RSS, standalone `custom-protocol` desktop Control Center, CLI `PATH` shim, MV3 extension bundle) are implemented and verified (`55/55` automated tests). Awaiting owner authorization to restart in Manual mode for 18-item human acceptance ([INCIDENT-001_ACCEPTANCE.md](incidents/INCIDENT-001_ACCEPTANCE.md)). Public release remains blocked (`BLK-001`..`BLK-005`).
 
 | Capability | Status | Evidence / Notes |
 |---|---|---|

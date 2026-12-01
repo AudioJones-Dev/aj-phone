@@ -149,6 +149,32 @@ pub fn toggle_mute() -> Result<(), String> {
     Ok(())
 }
 
+pub fn disable_automatic_reading() -> Result<(), String> {
+    let cfg = load_gateway_bootstrap();
+    if cfg.token.is_empty() {
+        return Err("No local pairing token found".into());
+    }
+    agent()
+        .post(&format!("{}/v1/mode", cfg.endpoint))
+        .set("Authorization", &format!("Bearer {}", cfg.token))
+        .send_json(json!({ "listening_mode": "manual", "automatic_reading": false }))
+        .map_err(|e| format!("mode manual failed: {e}"))?;
+    Ok(())
+}
+
+pub fn shutdown_runtime() -> Result<(), String> {
+    let cfg = load_gateway_bootstrap();
+    if cfg.token.is_empty() {
+        return Err("No local pairing token found".into());
+    }
+    agent()
+        .post(&format!("{}/v1/runtime/shutdown", cfg.endpoint))
+        .set("Authorization", &format!("Bearer {}", cfg.token))
+        .call()
+        .map_err(|e| format!("runtime shutdown failed: {e}"))?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

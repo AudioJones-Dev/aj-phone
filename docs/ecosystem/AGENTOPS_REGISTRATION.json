@@ -62,12 +62,14 @@
     { "id": "atlas-reusable-api", "status": "contract-ready-standalone-runtime-preserved" }
   ],
   "release_status": {
-    "private_operational_alpha": "ready-for-operator-testing",
+    "private_operational_alpha": "incident-001-contained-remediated-awaiting-manual-restart-acceptance",
     "public_binary_distribution": "blocked",
     "independent_assurance_status": "blocked-elenchos-runtime-missing",
-    "automated_checks": "49/49 passed (7/7 ajphone check stages + 2 Rune prototype tests)"
+    "active_incidents": ["INCIDENT-001"],
+    "automated_checks": "55/55 passed (7/7 ajphone check stages + 2 Rune prototype tests + WP-008 soak)"
   },
   "open_blockers": [
+    { "id": "INCIDENT-001", "severity": "P0", "owner": "PHŌNĒ / Human Operator", "summary": "Containment & automated remediation complete (silence-by-default Manual mode, bounded queue/ONNX, visible desktop, CLI PATH, MV3 bundle); awaiting human acceptance in Manual mode" },
     { "id": "BLK-001", "severity": "P0", "owner": "ELENCHOS", "summary": "ELENCHOS runtime scanners and report_validator missing (ready: false)" },
     { "id": "BLK-002", "severity": "P0", "owner": "PHŌNĒ", "summary": "GPL-3.0 phonemizer/espeakng-loader resolution (ADR-003 / Misaki) required prior to closed-source binary distribution" },
     { "id": "BLK-003", "severity": "P0", "owner": "Human Operator", "summary": "12-item interactive Windows operator checklist pending sign-off" },

@@ -21,6 +21,14 @@ export const EVENT_TYPES = [
 export const PRIORITIES = ["critical", "high", "normal", "low", "deferred"] as const;
 export const READING_MODES = ["verbatim", "conversational", "notifications"] as const;
 export const PLAYBACK_MODES = ["manual", "automatic"] as const;
+export const LISTENING_MODES = [
+  "manual",
+  "focused",
+  "subscribed",
+  "notifications",
+  "broadcast",
+] as const;
+export const AUDIENCES = ["human_operator", "agent_to_agent", "internal", "unknown"] as const;
 export const INTERRUPT_POLICIES = [
   "none",
   "pause_current",
@@ -29,11 +37,14 @@ export const INTERRUPT_POLICIES = [
 ] as const;
 
 export const PLAYBACK_STATES = [
+  "disabled",
   "idle",
+  "queued",
   "synthesizing",
   "speaking",
   "paused",
   "paused_by_hex",
+  "stopping",
   "muted",
   "error",
 ] as const;
@@ -128,8 +139,16 @@ export const SpeechEventSchema = z
       .max(64)
       .regex(/^[a-z0-9._-]+$/),
     agent_id: z.string().max(64).nullable().optional(),
+    runtime_id: z.string().max(64).nullable().optional(),
     session_id: z.string().max(128).nullable().optional(),
+    repository_id: z.string().max(128).nullable().optional(),
+    work_item_id: z.string().max(128).nullable().optional(),
     event_type: z.enum(EVENT_TYPES),
+    audience: z.enum(AUDIENCES).default("unknown"),
+    classification: z.string().max(32).default("internal"),
+    origin: z.string().max(128).nullable().optional(),
+    dedup_key: z.string().max(128).nullable().optional(),
+    correlation_id: z.string().max(128).nullable().optional(),
     priority: z.enum(PRIORITIES).default("normal"),
     text: z.string().min(1).max(8000),
     voice_profile_id: z.string().max(64).nullable().optional(),
@@ -152,8 +171,27 @@ export type DeviceFormFactor = (typeof DEVICE_FORM_FACTORS)[number];
 export type EventType = (typeof EVENT_TYPES)[number];
 export type Priority = (typeof PRIORITIES)[number];
 export type ReadingMode = (typeof READING_MODES)[number];
+export type ListeningMode = (typeof LISTENING_MODES)[number];
+export type Audience = (typeof AUDIENCES)[number];
 export type PlaybackState = (typeof PLAYBACK_STATES)[number];
 export type OverlayState = (typeof OVERLAY_STATES)[number];
+
+export interface SessionRecord {
+  session_id: string;
+  source_id: string;
+  agent_id: string | null;
+  runtime_id: string | null;
+  repository_id: string | null;
+  subscribed: boolean;
+  focused: boolean;
+  muted: boolean;
+  last_seen_at: string;
+  events_seen: number;
+  events_admitted: number;
+  events_suppressed: number;
+  last_suppression_reason: string | null;
+  agentops_linked: boolean;
+}
 
 export interface VoiceProfile {
   id: string;
@@ -171,12 +209,17 @@ export interface QueueItemSummary {
   event_id: string;
   source_id: string;
   agent_id: string | null;
+  session_id?: string | null;
   event_type: EventType;
+  audience?: Audience;
+  classification?: string;
   priority: Priority;
   voice_profile_id: string;
   created_at: string;
   char_count: number;
   chunk_count: number;
+  estimated_duration_s?: number;
+  admission_reason?: string;
   text_preview: string | null;
 }
 
@@ -194,6 +237,12 @@ export interface StatusSnapshot {
   volume: number;
   speed: number;
   automatic_reading: boolean;
+  listening_mode?: ListeningMode;
+  focused_session_id?: string | null;
+  subscribed_sessions?: string[];
+  muted_sessions?: string[];
+  muted_sources?: string[];
+  muted_agents?: string[];
   queue_depth: number;
   active_event: QueueItemSummary | null;
   diagnostics: {
@@ -202,8 +251,14 @@ export interface StatusSnapshot {
     events_spoken: number;
     events_dropped: number;
     events_deduplicated: number;
+    events_suppressed?: number;
     events_failed: number;
     rss_mb: number | null;
+    private_mb?: number | null;
+    handle_count?: number | null;
+    thread_count?: number | null;
+    queued_text_bytes?: number;
+    queued_estimated_duration_s?: number;
   };
 }
 

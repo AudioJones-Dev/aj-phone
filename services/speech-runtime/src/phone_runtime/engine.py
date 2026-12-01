@@ -57,8 +57,16 @@ class KokoroOnnxEngine:
     name = "kokoro-onnx"
     model_id = KOKORO_V1_INT8.id
 
-    def __init__(self, model_manager: ModelManager) -> None:
+    def __init__(
+        self,
+        model_manager: ModelManager,
+        *,
+        intra_threads: int = 4,
+        inter_threads: int = 1,
+    ) -> None:
         self._models = model_manager
+        self._intra_threads = max(1, intra_threads)
+        self._inter_threads = max(1, inter_threads)
         self._kokoro = None
         self._voices: list[str] = []
         self._verified = False
@@ -70,10 +78,23 @@ class KokoroOnnxEngine:
         if not ok:
             self._last_error = f"Model not ready: {status}"
             return
+        import onnxruntime as ort
         from kokoro_onnx import Kokoro
 
         model_path, voices_path = self._models.paths_for(KOKORO_V1_INT8)
-        self._kokoro = Kokoro(str(model_path), str(voices_path))
+        sess_opts = ort.SessionOptions()
+        sess_opts.intra_op_num_threads = self._intra_threads
+        sess_opts.inter_op_num_threads = self._inter_threads
+        # Disable unbounded CPU memory arena & pattern retention across variable-length chunks
+        # (remediates INCIDENT-001 OBS-005 1.84 GiB private commit growth).
+        sess_opts.enable_cpu_mem_arena = False
+        sess_opts.enable_mem_pattern = False
+        session = ort.InferenceSession(
+            str(model_path),
+            sess_options=sess_opts,
+            providers=["CPUExecutionProvider"],
+        )
+        self._kokoro = Kokoro.from_session(session, str(voices_path))
         self._voices = sorted(self._kokoro.get_voices())
         self._last_error = None
 
