@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ajdigital.dev/schemas/phone/speech-event.v1.json",
+  "title": "PHŌNĒ Speech Event v1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "source_id", "event_type", "text"],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "event_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "source_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9._-]+$"
+    },
+    "agent_id": {
+      "type": ["string", "null"],
+      "maxLength": 64
+    },
+    "session_id": {
+      "type": ["string", "null"],
+      "maxLength": 128
+    },
+    "event_type": {
+      "type": "string",
+      "enum": [
+        "assistant.response",
+        "assistant.question",
+        "assistant.partial_response",
+        "agent.approval_required",
+        "agent.task_started",
+        "agent.task_completed",
+        "agent.task_failed",
+        "agent.status_update",
+        "system.alert",
+        "document.read",
+        "notification.read",
+        "user.selected_text",
+        "speech.test"
+      ]
+    },
+    "priority": {
+      "type": "string",
+      "enum": ["critical", "high", "normal", "low", "deferred"],
+      "default": "normal"
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8000
+    },
+    "voice_profile_id": {
+      "type": ["string", "null"],
+      "maxLength": 64
+    },
+    "reading_mode": {
+      "type": ["string", "null"],
+      "enum": ["verbatim", "conversational", "notifications", null]
+    },
+    "playback_mode": {
+      "type": "string",
+      "enum": ["manual", "automatic"],
+      "default": "manual"
+    },
+    "interrupt_policy": {
+      "type": "string",
+      "enum": ["none", "pause_current", "stop_current", "clear_queue"],
+      "default": "none"
+    },
+    "created_at": {
+      "type": ["string", "null"],
+      "format": "date-time"
+    },
+    "expires_at": {
+      "type": ["string", "null"],
+      "format": "date-time"
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": true
+    }
+  }
+}
