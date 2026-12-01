@@ -51,6 +51,18 @@ OverlayStateName = Literal[
     "model_loading",
     "hex_recording",
 ]
+DeliveryPolicy = Literal[
+    "desktop_only",
+    "mobile_only",
+    "preferred_device",
+    "all_authorized",
+    "critical_only",
+    "do_not_disturb",
+]
+DevicePlatform = Literal["windows", "macos", "linux", "web", "android", "ios"]
+DeviceFormFactor = Literal["desktop", "mobile", "browser"]
+OperatingMode = Literal["standalone", "desktop_companion", "ecosystem"]
+PushProvider = Literal["none", "apns", "fcm"]
 
 PRIORITY_RANK: dict[Priority, int] = {
     "deferred": 0,
@@ -63,6 +75,84 @@ PRIORITY_RANK: dict[Priority, int] = {
 
 def utc_now_iso() -> str:
     return datetime.now(UTC).isoformat().replace("+00:00", "Z")
+
+
+class RoutingDirective(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    delivery_policy: DeliveryPolicy = "preferred_device"
+    target_device_id: str | None = Field(default=None, max_length=64)
+    origin_device_id: str | None = Field(default=None, max_length=64)
+    dedup_key: str | None = Field(default=None, max_length=128)
+
+
+class DeviceCapabilities(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    local_tts: bool = True
+    kokoro_onnx: bool = False
+    sherpa_onnx: bool = False
+    os_tts_fallback: bool = True
+    background_audio: bool = False
+    bluetooth_audio: bool = True
+    lock_screen_controls: bool = False
+    push_notifications: bool = False
+    speech_to_text: bool = False
+
+
+class DeviceRegistrationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    schema_version: SchemaVersion = "1.0"
+    device_id: str = Field(min_length=2, max_length=64, pattern=r"^[a-z0-9._-]+$")
+    display_name: str = Field(min_length=1, max_length=80)
+    platform: DevicePlatform
+    form_factor: DeviceFormFactor
+    operating_mode: OperatingMode = "desktop_companion"
+    preferred: bool = False
+    do_not_disturb: bool = False
+    online: bool = True
+    push_provider: PushProvider = "none"
+    capabilities: DeviceCapabilities = Field(default_factory=DeviceCapabilities)
+
+
+class DeviceStatePatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    online: bool | None = None
+    preferred: bool | None = None
+    do_not_disturb: bool | None = None
+
+
+class DeviceRecord(BaseModel):
+    device_id: str
+    display_name: str
+    platform: DevicePlatform
+    form_factor: DeviceFormFactor
+    operating_mode: OperatingMode
+    preferred: bool
+    do_not_disturb: bool
+    online: bool
+    push_provider: PushProvider
+    capabilities: DeviceCapabilities
+    registered_at: str
+
+
+class DeviceClaimRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    dedup_key: str = Field(min_length=1, max_length=128)
+
+
+class MinimalPushPayload(BaseModel):
+    """Privacy-safe APNs/FCM wake envelope; never carries confidential speech text."""
+
+    event_id: str
+    source_id: str
+    event_type: EventType
+    priority: Priority
+    title: str
+    requires_fetch: bool = True
 
 
 class SpeechEvent(BaseModel):
@@ -86,6 +176,7 @@ class SpeechEvent(BaseModel):
     interrupt_policy: InterruptPolicy = "none"
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     expires_at: datetime | None = None
+    routing: RoutingDirective | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -183,9 +274,10 @@ class AdapterRecord(BaseModel):
 class SpeakResponse(BaseModel):
     request_id: str
     event_id: str
-    status: Literal["queued", "deduplicated", "filtered", "dropped"]
+    status: Literal["queued", "deduplicated", "filtered", "dropped", "routed_remote"]
     queue_position: int | None = None
     reason: str | None = None
+    routed_devices: list[str] = Field(default_factory=list)
 
 
 class ErrorDetail(BaseModel):

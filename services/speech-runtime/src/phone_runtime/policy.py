@@ -53,6 +53,11 @@ class PolicyEngine:
     def register_token(self, policy: TokenPolicy) -> None:
         self._policies.append(policy)
 
+    def revoke_client(self, client_id: str) -> int:
+        before = len(self._policies)
+        self._policies = [p for p in self._policies if p.client_id != client_id]
+        return before - len(self._policies)
+
     def authenticate(self, raw_token: str | None, required_scope: str) -> TokenPolicy:
         if not raw_token:
             raise PolicyError(401, "UNAUTHORIZED", "Missing Bearer pairing token.")

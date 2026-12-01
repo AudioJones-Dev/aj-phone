@@ -82,6 +82,27 @@
       "type": ["string", "null"],
       "format": "date-time"
     },
+    "routing": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "delivery_policy": {
+          "type": "string",
+          "enum": [
+            "desktop_only",
+            "mobile_only",
+            "preferred_device",
+            "all_authorized",
+            "critical_only",
+            "do_not_disturb"
+          ],
+          "default": "preferred_device"
+        },
+        "target_device_id": { "type": ["string", "null"], "maxLength": 64 },
+        "origin_device_id": { "type": ["string", "null"], "maxLength": 64 },
+        "dedup_key": { "type": ["string", "null"], "maxLength": 128 }
+      }
+    },
     "metadata": {
       "type": "object",
       "additionalProperties": true

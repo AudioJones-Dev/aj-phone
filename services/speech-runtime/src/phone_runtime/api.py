@@ -14,6 +14,9 @@ from phone_runtime import __version__
 from phone_runtime.audio import AudioPlayer, SoundDeviceAudioPlayer
 from phone_runtime.config import RuntimeConfig
 from phone_runtime.contracts import (
+    DeviceClaimRequest,
+    DeviceRegistrationRequest,
+    DeviceStatePatch,
     ErrorDetail,
     ErrorEnvelope,
     PlaybackSettingsPatch,
@@ -270,6 +273,59 @@ def create_app(
             "active": coordinator.audio.current_device_name(),
             "devices": coordinator.audio.list_output_devices(),
         }
+
+    @app.get("/v1/devices")
+    async def list_registered_devices(
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        _auth(authorization, "read")
+        return {"devices": [d.model_dump() for d in coordinator.devices.list_devices()]}
+
+    @app.post("/v1/devices/register")
+    async def register_device(
+        req: DeviceRegistrationRequest,
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        _auth(authorization, "admin")
+        record, scoped_token = coordinator.devices.register(req)
+        return {"device": record.model_dump(), "token": scoped_token}
+
+    @app.post("/v1/devices/{device_id}/state")
+    async def update_device_state(
+        device_id: str,
+        patch: DeviceStatePatch,
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        _auth(authorization, "control")
+        updated = coordinator.devices.update_state(device_id, patch)
+        if updated is None:
+            raise HTTPException(status_code=404, detail=f"Device '{device_id}' not found")
+        return {"device": updated.model_dump()}
+
+    @app.post("/v1/devices/{device_id}/claim")
+    async def claim_event(
+        device_id: str,
+        req: DeviceClaimRequest,
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        _auth(authorization, "control")
+        if coordinator.devices.get(device_id) is None:
+            raise HTTPException(status_code=404, detail=f"Device '{device_id}' not found")
+        acquired, owner = coordinator.router.claim(req.dedup_key, device_id)
+        return {"acquired": acquired, "owner_device_id": owner, "dedup_key": req.dedup_key}
+
+    @app.delete("/v1/devices/{device_id}")
+    async def revoke_device(
+        device_id: str,
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        _auth(authorization, "admin")
+        revoked = coordinator.devices.revoke(device_id)
+        if not revoked:
+            raise HTTPException(
+                status_code=404, detail=f"Device '{device_id}' not found or cannot be revoked"
+            )
+        return {"revoked": True, "device_id": device_id}
 
     @app.websocket("/v1/events")
     async def events_ws(websocket: WebSocket):
