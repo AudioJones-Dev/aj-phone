@@ -5,7 +5,10 @@ import json
 import sys
 from typing import Any, TextIO
 
+import httpx
+
 from phone_runtime import __version__
+from phone_runtime.config import RuntimeConfig
 from phone_runtime.contracts import SpeechEvent
 from phone_runtime.coordinator import SpeechCoordinator
 from phone_runtime.policy import PolicyError, TokenPolicy
@@ -228,3 +231,100 @@ class PhoneMcpServer:
                 out.write(json.dumps(resp) + "\n")
                 out.flush()
         return 0
+
+
+class GatewayMcpServer(PhoneMcpServer):
+    """Thin-client MCP server forwarding all 9 tools to the running local PHŌNĒ gateway.
+    Satisfies AGENTS.md #1 (never instantiates a duplicate speech engine or audio player)."""
+
+    def __init__(
+        self,
+        config: RuntimeConfig,
+        *,
+        http_client: httpx.Client | None = None,
+    ) -> None:
+        self._config = config
+        self._base_url = f"http://{config.host}:{config.port}"
+        self._headers = {"Authorization": f"Bearer {config.admin_token}"}
+        self._http_client = http_client
+
+    def _gateway_request(
+        self,
+        method: str,
+        path: str,
+        *,
+        json_body: dict[str, Any] | None = None,
+        timeout: float = 30.0,
+    ) -> httpx.Response:
+        url = f"{self._base_url}{path}"
+        if self._http_client is not None:
+            resp = self._http_client.request(method, url, headers=self._headers, json=json_body)
+        else:
+            with httpx.Client(timeout=timeout) as client:
+                resp = client.request(method, url, headers=self._headers, json=json_body)
+        if resp.status_code >= 400:
+            code = f"HTTP_{resp.status_code}"
+            msg = resp.text
+            try:
+                detail = resp.json().get("detail")
+                if isinstance(detail, dict):
+                    code = str(detail.get("code", code))
+                    msg = str(detail.get("message", msg))
+                elif isinstance(detail, str):
+                    msg = detail
+            except ValueError:
+                pass
+            raise PolicyError(resp.status_code, code, msg)
+        return resp
+
+    def _call_tool(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
+        if name == "phone_speak":
+            ev = SpeechEvent(
+                schema_version="1.0",
+                source_id=str(args.get("source_id", "mcp-agent")),
+                agent_id=args.get("agent_id"),
+                event_type=args.get("event_type", "assistant.response"),
+                priority=args.get("priority", "normal"),
+                text=str(args.get("text", "")),
+                voice_profile_id=args.get("voice_profile_id"),
+                reading_mode=args.get("reading_mode", "conversational"),
+                playback_mode="manual",
+            )
+            return self._gateway_request("POST", "/v1/speak", json_body=ev.model_dump(mode="json")).json()
+
+        if name == "phone_synthesize":
+            resp = self._gateway_request(
+                "POST",
+                "/v1/synthesize",
+                json_body={
+                    "text": str(args.get("text", "")),
+                    "voice": str(args.get("voice", "af_heart")),
+                    "speed": float(args.get("speed", 1.0)),
+                },
+                timeout=60.0,
+            )
+            wav_bytes = resp.content
+            return {
+                "sample_rate": int(resp.headers.get("X-Phone-Sample-Rate", "24000")),
+                "duration_seconds": float(resp.headers.get("X-Phone-Duration-S", "0.0")),
+                "synth_ms": float(resp.headers.get("X-Phone-Synth-Ms", "0.0")),
+                "wav_bytes_length": len(wav_bytes),
+                "audio_wav_base64": base64.b64encode(wav_bytes).decode("ascii"),
+            }
+
+        if name == "phone_pause":
+            return self._gateway_request("POST", "/v1/playback/pause").json()
+        if name == "phone_resume":
+            return self._gateway_request("POST", "/v1/playback/resume").json()
+        if name == "phone_stop":
+            return self._gateway_request("POST", "/v1/playback/stop").json()
+        if name == "phone_skip":
+            return self._gateway_request("POST", "/v1/playback/skip").json()
+        if name == "phone_get_voices":
+            return self._gateway_request("GET", "/v1/voices").json()
+        if name == "phone_get_status":
+            return self._gateway_request("GET", "/v1/status").json()
+        if name == "phone_get_queue":
+            return self._gateway_request("GET", "/v1/queue").json()
+
+        raise ValueError(f"Unknown MCP tool: {name}")

@@ -27,7 +27,12 @@ from phone_runtime.contracts import (
     StatusSnapshot,
     VoiceProfile,
 )
-from phone_runtime.devices import CrossDeviceRouter, DeviceRegistry, build_minimal_push_payload
+from phone_runtime.devices import (
+    LOCAL_DESKTOP_DEVICE_ID,
+    CrossDeviceRouter,
+    DeviceRegistry,
+    build_minimal_push_payload,
+)
 from phone_runtime.engine import SpeechEngine, SynthesisOutput
 from phone_runtime.filter import filter_speech_text
 from phone_runtime.hex_coordinator import HexCooperativeCoordinator
@@ -379,16 +384,18 @@ class SpeechCoordinator:
                 reason=decision.suppressed_reason,
                 routed_devices=list(decision.target_devices),
             )
-        if not decision.play_locally:
+        remote_targets = [d for d in decision.target_devices if d != LOCAL_DESKTOP_DEVICE_ID]
+        if remote_targets:
             push = build_minimal_push_payload(event)
             self._broadcast(
                 "device.route",
                 {
                     "event_id": event.event_id,
-                    "target_devices": list(decision.target_devices),
+                    "target_devices": remote_targets,
                     "push_envelope": push.model_dump(),
                 },
             )
+        if not decision.play_locally:
             return SpeakResponse(
                 request_id=request_id,
                 event_id=event.event_id,
@@ -742,14 +749,30 @@ class SpeechCoordinator:
                         lang=profile.language,
                     )
                     self._last_synth_ms = synth.synth_ms
-                    with self._state_lock:
-                        if self._state.active_attempt_id != attempt_id or self._state.muted:
-                            completed_all = False
-                            break
-                        self._state, _ = step(
-                            self._state,
-                            MachineEvent("synthesis_ready", attempt_id=attempt_id),
-                        )
+                    should_play = False
+                    while not self._shutdown.is_set():
+                        with self._state_lock:
+                            if self._state.active_attempt_id != attempt_id or self._state.muted:
+                                completed_all = False
+                                break
+                            if self._state.phase in {"paused_by_hex", "paused"}:
+                                pass
+                            else:
+                                self._state, effects = step(
+                                    self._state,
+                                    MachineEvent("synthesis_ready", attempt_id=attempt_id),
+                                )
+                                should_play = (
+                                    any(e.kind == "start_audio" for e in effects)
+                                    or self._state.phase == "speaking"
+                                )
+                                break
+                        self._wake.wait(timeout=0.05)
+                        self._wake.clear()
+                    if not should_play:
+                        del synth
+                        completed_all = False
+                        break
                     self._broadcast("status.changed", {"event_id": item.event.event_id})
                     played = self.audio.play_blocking(
                         synth.samples, synth.sample_rate, volume=self.volume * profile.volume
