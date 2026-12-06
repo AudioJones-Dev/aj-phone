@@ -1,0 +1,45 @@
+[project]
+name = "aj-phone-runtime"
+version = "0.1.0"
+description = "PHŌNĒ local-first text-to-speech core service, Kokoro-82M engine, and ajphone CLI"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.34.0",
+    "pydantic>=2.10.0",
+    "httpx>=0.28.0",
+    "kokoro-onnx>=0.6.1",
+    "onnxruntime>=1.20.0",
+    "numpy>=2.0.0",
+    "sounddevice>=0.5.0",
+    "soundfile>=0.13.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0",
+    "ruff>=0.11.0",
+]
+
+[project.scripts]
+ajphone = "phone_runtime.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/phone_runtime"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "real_model: tests requiring local Kokoro-82M ONNX weights in %LOCALAPPDATA%\\aj-phone\\models",
+]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

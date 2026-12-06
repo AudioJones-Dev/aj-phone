@@ -1,0 +1,41 @@
+# Dependencies & virtualenvs
+node_modules/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+dist/
+build/
+target/
+*.tsbuildinfo
+
+# Secrets, tokens, local runtime state
+.env
+.env.local
+auth-tokens.json
+local-api.json
+*.key
+*.pem
+
+# Models, weights, generated audio, private transcripts (NEVER commit)
+*.onnx
+*.bin
+*.gguf
+*.safetensors
+*.pt
+*.wav
+*.mp3
+*.ogg
+*.flac
+models/
+logs/
+*.ndjson
+history.json
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json

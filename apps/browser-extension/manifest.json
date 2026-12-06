@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "PHŌNĒ — Local Speech Companion",
+  "version": "0.1.0",
+  "description": "Local-first text-to-speech bridge for selected text and opt-in AI chat responses over Chrome/Edge Native Messaging.",
+  "permissions": ["contextMenus", "storage", "nativeMessaging", "activeTab"],
+  "optional_host_permissions": [
+    "https://chatgpt.com/*",
+    "https://chat.openai.com/*",
+    "https://claude.ai/*",
+    "https://gemini.google.com/*"
+  ],
+  "background": {
+    "service_worker": "src/background.ts",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "PHŌNĒ Speech Controls"
+  }
+}

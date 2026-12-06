@@ -1,0 +1,65 @@
+name: PHŌNĒ CI
+
+on:
+  push:
+    branches: [main, "bootstrap/**"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  contracts-and-ui:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.25.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+
+  speech-runtime:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: services/speech-runtime
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --extra dev
+      - run: uv run ruff check src tests
+      - run: uv run pytest -m "not real_model"
+
+  sdk-python:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: packages/sdk-python
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --extra dev
+      - run: uv run ruff check src tests
+      - run: uv run pytest -v
+
+  desktop-native-shell:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.25.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @ajdigital/phone-desktop build
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test
+        working-directory: apps/desktop/src-tauri
