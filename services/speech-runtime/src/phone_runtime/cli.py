@@ -38,12 +38,15 @@ def _request(
     path: str,
     *,
     json_body: dict[str, Any] | None = None,
+    raise_on_error: bool = False,
 ) -> dict[str, Any]:
     url = f"{_base_url(cfg)}{path}"
     try:
         with httpx.Client(timeout=30.0) as client:
             resp = client.request(method, url, headers=_headers(cfg), json=json_body)
     except httpx.ConnectError:
+        if raise_on_error:
+            raise
         print(
             f"Error: PHŌNĒ speech runtime is not reachable at {_base_url(cfg)}. "
             "Start it with 'ajphone serve'.",
@@ -51,6 +54,8 @@ def _request(
         )
         raise SystemExit(1) from None
     if resp.status_code >= 400:
+        if raise_on_error:
+            resp.raise_for_status()
         print(f"Error ({resp.status_code}): {resp.text}", file=sys.stderr)
         raise SystemExit(1)
     return resp.json()
@@ -226,8 +231,16 @@ def main(argv: list[str] | None = None) -> int:
                 else:
                     ev = adapt_ecosystem_event(payload)
                 if ev is not None:
-                    results.append(_request(cfg, "POST", "/v1/speak", json_body=ev.model_dump(mode="json")))
-        except (httpx.ConnectError, httpx.TimeoutException, json.JSONDecodeError, ValueError):
+                    results.append(
+                        _request(
+                            cfg,
+                            "POST",
+                            "/v1/speak",
+                            json_body=ev.model_dump(mode="json"),
+                            raise_on_error=args.hook_safe,
+                        )
+                    )
+        except (httpx.HTTPError, json.JSONDecodeError, ValueError):
             if args.hook_safe:
                 return 0
             raise
@@ -236,27 +249,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "mcp":
-        from phone_runtime.audio import SoundDeviceAudioPlayer
-        from phone_runtime.coordinator import SpeechCoordinator
-        from phone_runtime.engine import KokoroOnnxEngine
-        from phone_runtime.mcp_server import PhoneMcpServer
-        from phone_runtime.policy import PolicyEngine, TokenPolicy
+        from phone_runtime.mcp_server import GatewayMcpServer
 
-        mm = ModelManager(cfg.model_dir)
-        pol = PolicyEngine(cfg.admin_token, cfg.rate_limit_per_minute)
-        mcp_policy = TokenPolicy(
-            token=cfg.admin_token,
-            client_id="local-mcp",
-            scopes=frozenset({"read", "speak", "control"}),
-            max_priority="high",
-            allow_interrupt=False,
-        )
-        coord = SpeechCoordinator(cfg, KokoroOnnxEngine(mm), SoundDeviceAudioPlayer(), mm, pol)
-        coord.start()
-        try:
-            return PhoneMcpServer(coord, mcp_policy).serve_stdio()
-        finally:
-            coord.stop_service()
+        return GatewayMcpServer(cfg).serve_stdio()
 
     if args.command == "models" and args.download:
         mm = ModelManager(cfg.model_dir)
